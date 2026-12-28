@@ -1,0 +1,43 @@
+<app-page-header title="Nurse Station" subtitle="Skrining awal perawat & tanda vital rawat jalan" [breadcrumbs]="[{ label: 'Pelayanan Klinis' }, { label: 'Nurse Station' }]" />
+
+@if (ctx(); as c) {
+  <div class="ws-bar">
+    <app-button variant="ghost" (click)="ctx.set(null)">← Kembali ke worklist</app-button>
+    <div class="ws-actions" *hasPermission="['rme.create', 'rme.update']">
+      @if (c.registration.status === 'TERDAFTAR' || c.registration.status === 'MENUNGGU_PERAWAT') {
+        <app-button [loading]="busy()" (click)="flow('start-nurse')">Mulai skrining</app-button>
+      }
+      @if (c.registration.status === 'DIPERIKSA_PERAWAT') {
+        <app-button [loading]="busy()" (click)="flow('nurse-done')">Selesai & teruskan ke dokter</app-button>
+      }
+    </div>
+  </div>
+  <app-patient-banner [ctx]="c" (allergiesChange)="onAllergies($event)" />
+  <div class="ws-grid">
+    <section class="card">
+      <h3 class="card-title">Tanda Vital</h3>
+      <app-vitals-panel [registrationId]="c.registration.registration_id" (saved)="refresh()" />
+    </section>
+    <section class="card">
+      <h3 class="card-title">Asesmen Awal Keperawatan</h3>
+      <app-assessment-panel [registrationId]="c.registration.registration_id" [template]="c.nurse_template" />
+    </section>
+  </div>
+} @else {
+  <div class="filters">
+    <app-form-input label="Tanggal" type="date" [formControl]="dateCtl" />
+    <app-select-search label="Poliklinik" [fetcher]="fo.searchPolyclinics" [formControl]="poliCtl" placeholder="Semua poli" />
+  </div>
+  <app-data-table #table [columns]="columns" [loader]="load" [extraParams]="params()" [rowClickable]="true" (rowClick)="open($event)"
+    searchPlaceholder="Cari nama, No. RM, No. registrasi..." emptyText="Tidak ada pasien menunggu skrining">
+    <ng-template appCell="ticket_no" let-row><span class="mono">{{ row.ticket_no || '-' }}</span></ng-template>
+    <ng-template appCell="patient_name" let-row>
+      <div class="cell-patient">
+        <p>{{ row.patient_name }} @if (row.allergy_count) { <span class="allergy">alergi</span> }</p>
+        <p class="sub">{{ row.medical_record_no }} - {{ row.gender }} - {{ ageOf(row.birth_date) }}</p>
+      </div>
+    </ng-template>
+    <ng-template appCell="status" let-row><app-status-badge [status]="row.status" size="sm" /></ng-template>
+    <ng-template appRowActions let-row><app-button size="sm" variant="ghost" (click)="open(row)">Buka</app-button></ng-template>
+  </app-data-table>
+}

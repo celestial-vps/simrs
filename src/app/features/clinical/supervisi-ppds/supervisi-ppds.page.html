@@ -1,0 +1,70 @@
+<app-page-header title="Supervisi PPDS / Koas" subtitle="Verifikasi & tanda tangan DPJP atas draf CPPT dan e-Resep" [breadcrumbs]="[{ label: 'Pelayanan Klinis' }, { label: 'Supervisi PPDS' }]" />
+
+<app-data-table #table [columns]="columns" [loader]="load" [filters]="filters" [extraParams]="params()" [rowClickable]="true" (rowClick)="review($event)"
+  searchPlaceholder="Cari pasien / PPDS..." emptyText="Tidak ada draf yang menunggu verifikasi">
+  <ng-container toolbar>
+    @if (auth.has('rme.approve')) {
+      <app-checkbox label="Tampilkan semua DPJP" [formControl]="allCtl" variant="switch" />
+    }
+  </ng-container>
+  <ng-template appCell="patient_name" let-row>
+    <div class="cell-patient">
+      <p>{{ row.patient_name }}</p>
+      <p class="sub">{{ row.medical_record_no }} - {{ row.registration_no }}</p>
+    </div>
+  </ng-template>
+  <ng-template appCell="scope" let-row>{{ row.prescription_id ? 'e-Resep' : row.cppt_entry_id ? 'CPPT' : row.scope.replace('_', ' ') }}</ng-template>
+  <ng-template appCell="status" let-row><app-status-badge [status]="row.status" size="sm" /></ng-template>
+  <ng-template appRowActions let-row>
+    <app-button size="sm" [variant]="row.status === 'MENUNGGU' ? 'primary' : 'ghost'" (click)="review(row)">{{ row.status === 'MENUNGGU' ? 'Verifikasi' : 'Lihat' }}</app-button>
+  </ng-template>
+</app-data-table>
+
+<app-modal [(open)]="open" title="Verifikasi DPJP" [subtitle]="target()?.patient_name + ' - ' + target()?.trainee_name" size="lg">
+  @if (target(); as t) {
+    @if (t.cppt; as c) {
+      <div class="doc">
+        <p class="doc-title">CPPT {{ c.entry_type }} - {{ fmt(c.entry_at) }}</p>
+        @if (c.subjective) { <p class="pre"><b>S:</b> {{ c.subjective }}</p> }
+        @if (c.objective) { <p class="pre"><b>O:</b> {{ c.objective }}</p> }
+        @if (c.assessment) { <p class="pre"><b>A:</b> {{ c.assessment }}</p> }
+        @if (c.plan) { <p class="pre"><b>P:</b> {{ c.plan }}</p> }
+        @if (c.instruction) { <p class="pre"><b>Instruksi:</b> {{ c.instruction }}</p> }
+      </div>
+    }
+    @if (t.prescription; as rx) {
+      <div class="doc">
+        <p class="doc-title">e-Resep {{ rx.rx_no }} - {{ rx.rx_type.replace('_', ' ') }}</p>
+        <ul class="rx-items">
+          @for (it of rx.items; track it.id) {
+            <li>{{ it.drug_name }} - {{ num(it.qty) }} {{ it.base_unit }} - {{ it.frequency || '' }} {{ it.route || '' }}@if (it.is_high_alert) { <span class="chip chip-danger">HIGH ALERT</span> }</li>
+          }
+        </ul>
+        @if (rx.cdss_override_reason) {
+          <div class="alert alert-warning">Override CDSS oleh PPDS: {{ rx.cdss_override_reason }}</div>
+        }
+      </div>
+    }
+    @if (t.supervisor_notes) {
+      <div class="alert alert-info">Catatan sebelumnya: {{ t.supervisor_notes }}</div>
+    }
+    @if (t.status === 'MENUNGGU') {
+      <form [formGroup]="form" class="form-grid">
+        <app-select-search label="Keputusan" [options]="decisions" [searchable]="false" [clearable]="false" formControlName="decision" />
+        <div class="span-2"><app-form-input label="Catatan DPJP" type="textarea" [rows]="2" formControlName="notes" /></div>
+        @if (t.cppt && form.controls.decision.value === 'DISETUJUI') {
+          <div class="span-2"><app-form-input label="Koreksi Asesmen (opsional)" type="textarea" [rows]="2" formControlName="assessment" /></div>
+          <div class="span-2"><app-form-input label="Koreksi Rencana (opsional)" type="textarea" [rows]="2" formControlName="plan" /></div>
+        }
+      </form>
+    } @else {
+      <p class="muted">Status {{ t.status }} {{ t.verified_at ? '- ' + fmt(t.verified_at) : '' }}</p>
+    }
+  }
+  <ng-container footer>
+    <app-button variant="secondary" (click)="open.set(false)">Tutup</app-button>
+    @if (target()?.status === 'MENUNGGU') {
+      <app-button [loading]="saving()" (click)="submit()">Simpan keputusan</app-button>
+    }
+  </ng-container>
+</app-modal>

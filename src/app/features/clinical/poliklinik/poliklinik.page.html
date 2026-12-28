@@ -1,0 +1,143 @@
+<app-page-header title="Pemeriksaan Dokter (RME)" subtitle="Workspace pemeriksaan semua poliklinik" [breadcrumbs]="[{ label: 'Pelayanan Klinis' }, { label: 'Poliklinik' }]" />
+
+@if (ctx(); as c) {
+  <div class="ws-bar">
+    <app-button variant="ghost" (click)="back()">← Kembali ke worklist</app-button>
+    <div class="ws-actions" *hasPermission="['rme.create', 'rme.update']">
+      @if (c.registration.status === 'MENUNGGU_DOKTER' || c.registration.status === 'TERDAFTAR') {
+        <app-button [loading]="busy()" (click)="startExam()">Mulai pemeriksaan</app-button>
+      }
+      @if (c.registration.status === 'DIPERIKSA_DOKTER' && !c.staff.is_trainee) {
+        <app-button (click)="finishOpen.set(true)">Selesai pemeriksaan</app-button>
+      }
+    </div>
+  </div>
+  <app-patient-banner [ctx]="c" (allergiesChange)="onAllergies($event)" />
+  @if (!canWrite()) {
+    <div class="alert alert-info notice">Mulai pemeriksaan untuk mengisi rekam medis. Data dapat dilihat tanpa mengubah.</div>
+  }
+  <div class="tabs-wrap"><app-tabs [tabs]="tabs()" [(active)]="tab" /></div>
+
+  @switch (tab()) {
+    @case ('asesmen') {
+      <section class="card">
+        <app-assessment-panel [registrationId]="c.registration.registration_id" [template]="c.doctor_template" [specialtyNotes]="specialtyNotes()" [readonly]="!canWrite()" />
+      </section>
+    }
+    @case ('khusus') {
+      @switch (c.specialty) {
+        @case ('GIGI') { <app-odontogram-panel [registrationId]="c.registration.registration_id" [readonly]="!canWrite()" (summary)="setNote('odontogram', $event)" /> }
+        @case ('MATA') { <app-refraction-panel [registrationId]="c.registration.registration_id" [patientName]="c.registration.patient_name" [readonly]="!canWrite()" (summary)="setNote('refraction', $event)" /> }
+        @case ('ANAK') { <app-growth-panel [registrationId]="c.registration.registration_id" [readonly]="!canWrite()" (summary)="setNote('growth_chart', $event)" /> }
+        @case ('OBGYN') { <app-partograph-panel [registrationId]="c.registration.registration_id" [readonly]="!canWrite()" (summary)="setNote('partograph', $event)" /> }
+      }
+    }
+    @case ('ttv') {
+      <section class="card"><app-vitals-panel [registrationId]="c.registration.registration_id" [readonly]="!canWrite()" /></section>
+    }
+    @case ('cppt') {
+      <app-cppt-panel [ctx]="c" [readonly]="!canWrite()" />
+    }
+    @case ('diagnosis') {
+      <app-diagnosis-panel [registrationId]="c.registration.registration_id" [readonly]="!canWrite()" />
+    }
+    @case ('penunjang') {
+      <app-orders-panel [registrationId]="c.registration.registration_id" [gender]="c.registration.gender" [readonly]="!canWrite()" />
+    }
+    @case ('resep') {
+      <app-rx-panel [ctx]="c" defaultRxType="RAWAT_JALAN" [readonly]="!canWrite()" />
+    }
+    @case ('surat') {
+      <app-letters-panel [registrationId]="c.registration.registration_id" [readonly]="!canWrite()" />
+    }
+    @case ('riwayat') {
+      <section class="card">
+        <table class="tbl">
+          <thead><tr><th>Tanggal</th><th>Kunjungan</th><th>Poli</th><th>Dokter</th><th>Diagnosis</th></tr></thead>
+          <tbody>
+            @for (v of c.previous_visits; track v.registration_id) {
+              <tr>
+                <td>{{ fmt(v.registration_at) }}</td>
+                <td>{{ v.registration_no }} <span class="muted">{{ v.visit_type }}</span></td>
+                <td>{{ v.polyclinic || '-' }}</td>
+                <td>{{ v.doctor || '-' }}</td>
+                <td>{{ v.diagnosis || '-' }}</td>
+              </tr>
+            } @empty {
+              <tr><td colspan="5" class="empty">Kunjungan pertama</td></tr>
+            }
+          </tbody>
+        </table>
+      </section>
+    }
+  }
+
+  <app-modal [(open)]="finishOpen" title="Selesaikan pemeriksaan" size="sm">
+    <p class="muted modal-note">Diagnosis primer wajib ada dan tidak boleh ada CPPT draf. Tiket antrean berikutnya diterbitkan otomatis.</p>
+    <app-select-search label="Pasien selanjutnya ke" [options]="finishOptions" [searchable]="false" [clearable]="false" [formControl]="finishCtl" />
+    <ng-container footer>
+      <app-button variant="secondary" (click)="finishOpen.set(false)">Batal</app-button>
+      <app-button [loading]="busy()" (click)="finish()">Selesai</app-button>
+    </ng-container>
+  </app-modal>
+} @else {
+  <app-tabs [tabs]="listTabs()" [(active)]="listTab" />
+  <div class="tabs-wrap"></div>
+  @if (listTab() === 'worklist') {
+    <div class="filters three">
+      <app-form-input label="Tanggal" type="date" [formControl]="dateCtl" />
+      <app-select-search label="Poliklinik" [fetcher]="fo.searchPolyclinics" [formControl]="poliCtl" placeholder="Semua poli" />
+      <app-select-search label="Dokter" [fetcher]="doctorFetcher" [formControl]="doctorCtl" placeholder="Semua dokter" />
+    </div>
+    <app-data-table #table [columns]="columns" [loader]="load" [extraParams]="params()" [rowClickable]="true" (rowClick)="open($event)"
+      searchPlaceholder="Cari nama, No. RM, No. registrasi..." emptyText="Tidak ada pasien di worklist dokter">
+      <ng-template appCell="ticket_no" let-row><span class="mono">{{ row.ticket_no || '-' }}</span></ng-template>
+      <ng-template appCell="patient_name" let-row>
+        <div class="cell-patient">
+          <p>{{ row.patient_name }} @if (row.allergy_count) { <span class="allergy">alergi</span> } @if (row.draft_count) { <span class="chip">{{ row.draft_count }} draf</span> }</p>
+          <p class="sub">{{ row.medical_record_no }} - {{ row.gender }} - {{ ageOf(row.birth_date) }} - {{ row.payer_name }}</p>
+        </div>
+      </ng-template>
+      <ng-template appCell="status" let-row><app-status-badge [status]="row.status" size="sm" /></ng-template>
+      <ng-template appRowActions let-row><app-button size="sm" variant="ghost" (click)="open(row)">Buka</app-button></ng-template>
+    </app-data-table>
+  } @else {
+    <section class="card">
+      <table class="tbl">
+        <thead><tr><th>Waktu</th><th>Pasien</th><th>Dari</th><th>Urgensi</th><th>Alasan</th><th>Status</th><th></th></tr></thead>
+        <tbody>
+          @for (k of inbox(); track k.id) {
+            <tr>
+              <td>{{ fmt(k.requested_at) }}</td>
+              <td>{{ k.patient_name }}<p class="sub">{{ k.medical_record_no }}</p></td>
+              <td>{{ k.from_doctor_name }}</td>
+              <td>{{ k.urgency }}</td>
+              <td class="pre">{{ k.reason }}@if (k.answer) { <p class="sub">Jawaban: {{ k.answer }}</p> }</td>
+              <td><app-status-badge [status]="k.status" size="sm" /></td>
+              <td class="right">
+                <app-button size="sm" variant="ghost" (click)="open(k)">Buka RME</app-button>
+                @if (k.status === 'DIAJUKAN' || k.status === 'DITERIMA') {
+                  <app-button size="sm" (click)="openAnswer(k)">Jawab</app-button>
+                }
+              </td>
+            </tr>
+          } @empty {
+            <tr><td colspan="7" class="empty">Tidak ada konsul masuk</td></tr>
+          }
+        </tbody>
+      </table>
+    </section>
+  }
+
+  <app-modal [(open)]="answerOpen" title="Jawab konsul" [subtitle]="answerTarget()?.patient_name" size="md">
+    <p class="pre modal-note">{{ answerTarget()?.reason }}</p>
+    <form [formGroup]="answerForm" class="form-grid">
+      <app-select-search label="Keputusan" [options]="decisions" [searchable]="false" [clearable]="false" formControlName="decision" />
+      <div class="span-2"><app-form-input label="Jawaban" type="textarea" [rows]="4" formControlName="answer" [required]="true" /></div>
+    </form>
+    <ng-container footer>
+      <app-button variant="secondary" (click)="answerOpen.set(false)">Batal</app-button>
+      <app-button [loading]="busy()" (click)="answer()">Kirim</app-button>
+    </ng-container>
+  </app-modal>
+}

@@ -1,0 +1,70 @@
+@if (!readonly()) {
+  <form [formGroup]="form" class="vital-form" (ngSubmit)="save()">
+    <app-form-input label="Sistolik (mmHg)" type="number" formControlName="systolic" />
+    <app-form-input label="Diastolik (mmHg)" type="number" formControlName="diastolic" />
+    <app-form-input label="Nadi (x/mnt)" type="number" formControlName="heart_rate" />
+    <app-form-input label="Napas (x/mnt)" type="number" formControlName="respiratory_rate" />
+    <app-form-input label="Suhu (°C)" type="number" step="0.1" formControlName="temperature_c" />
+    <app-form-input label="SpO2 (%)" type="number" formControlName="spo2" />
+    <app-form-input label="GCS E (1-4)" type="number" formControlName="gcs_eye" />
+    <app-form-input label="GCS V (1-5)" type="number" formControlName="gcs_verbal" />
+    <app-form-input label="GCS M (1-6)" type="number" formControlName="gcs_motor" />
+    <app-form-input label="Nyeri NRS (0-10)" type="number" formControlName="pain_score" />
+    <app-form-input label="BB (kg)" type="number" step="0.1" formControlName="weight_kg" />
+    <app-form-input label="TB (cm)" type="number" step="0.1" formControlName="height_cm" />
+    <app-form-input label="GDS (mg/dL)" type="number" formControlName="blood_glucose" />
+    <div class="vital-actions">
+      <app-button type="submit" [loading]="saving()">Simpan tanda vital</app-button>
+    </div>
+  </form>
+}
+
+@if (rows().length > 1) {
+  <div class="vital-chart">
+    <app-line-chart [labels]="chartLabels()" [series]="chartSeries()" [height]="200" />
+  </div>
+}
+
+<div class="vital-table">
+  <table>
+    <thead>
+      <tr>
+        <th>Waktu</th>
+        <th>TD</th>
+        <th>Nadi</th>
+        <th>RR</th>
+        <th>Suhu</th>
+        <th>SpO2</th>
+        <th>GCS</th>
+        <th>Nyeri</th>
+        <th>BB/TB (IMT)</th>
+        <th>Petugas</th>
+      </tr>
+    </thead>
+    <tbody>
+      @for (r of rows(); track r.id) {
+        <tr>
+          <td>{{ fmt(r.measured_at) }}</td>
+          <td>{{ r.systolic ?? '-' }}/{{ r.diastolic ?? '-' }}</td>
+          <td>{{ r.heart_rate ?? '-' }}</td>
+          <td>{{ r.respiratory_rate ?? '-' }}</td>
+          <td>{{ num(r.temperature_c) ?? '-' }}</td>
+          <td>{{ r.spo2 ?? '-' }}</td>
+          <td>{{ r.gcs_total ?? '-' }}</td>
+          <td>{{ r.pain_score ?? '-' }}</td>
+          <td>{{ num(r.weight_kg) ?? '-' }}/{{ num(r.height_cm) ?? '-' }} ({{ num(r.bmi) ?? '-' }})</td>
+          <td>{{ r.measured_by_name || '-' }}</td>
+        </tr>
+        @if (r.warnings?.length) {
+          <tr class="warn-row">
+            <td colspan="10">{{ r.warnings?.join('; ') }}</td>
+          </tr>
+        }
+      } @empty {
+        <tr>
+          <td colspan="10" class="empty">Belum ada tanda vital</td>
+        </tr>
+      }
+    </tbody>
+  </table>
+</div>

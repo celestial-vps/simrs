@@ -1,0 +1,17 @@
+.filters.three {
+  max-width: 60rem;
+}
+
+@media (min-width: 768px) {
+  .filters.three {
+    grid-template-columns: 12rem 1fr 1fr;
+  }
+}
+
+.notice {
+  margin-top: 0.75rem;
+}
+
+.modal-note {
+  margin-bottom: 0.75rem;
+}

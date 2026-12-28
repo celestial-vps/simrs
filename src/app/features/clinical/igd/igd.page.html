@@ -1,0 +1,134 @@
+<app-page-header title="IGD & Triase" subtitle="Triase ESI, zona resusitasi, response time & aktivasi kode darurat" [breadcrumbs]="[{ label: 'Pelayanan Klinis' }, { label: 'IGD' }]">
+  <ng-container actions>
+    <app-button *hasPermission="'igd.activate_code'" variant="danger" (click)="openCode()">Aktivasi kode darurat</app-button>
+  </ng-container>
+</app-page-header>
+
+@if (ctx(); as c) {
+  <div class="ws-bar"><app-button variant="ghost" (click)="closeWorkspace()">← Kembali ke papan IGD</app-button></div>
+  <app-patient-banner [ctx]="c" (allergiesChange)="onAllergies($event)" />
+  <div class="tabs-wrap"><app-tabs [tabs]="tabs" [(active)]="tab" /></div>
+  @switch (tab()) {
+    @case ('ttv') { <section class="card"><app-vitals-panel [registrationId]="c.registration.registration_id" /></section> }
+    @case ('cppt') { <app-cppt-panel [ctx]="c" /> }
+    @case ('diagnosis') { <app-diagnosis-panel [registrationId]="c.registration.registration_id" /> }
+    @case ('penunjang') { <app-orders-panel [registrationId]="c.registration.registration_id" [gender]="c.registration.gender" /> }
+    @case ('resep') { <app-rx-panel [ctx]="c" defaultRxType="IGD" /> }
+  }
+} @else {
+  @if (activations().length) {
+    <div class="codes">
+      @for (a of activations(); track a.id) {
+        <div class="code-card">
+          <div>
+            <p class="code-title">{{ a.code_type.replace('_', ' ') }} - {{ a.location }}</p>
+            <p class="muted">{{ a.patient_name || 'Tanpa pasien' }} - aktif {{ elapsed(a.activated_at) }} menit
+              @if (a.team_arrived_at) { - tim tiba {{ a.response_seconds }} detik }</p>
+          </div>
+          <div class="code-actions" *hasPermission="['igd.activate_code', 'igd.update']">
+            @if (!a.team_arrived_at) {
+              <app-button size="sm" variant="secondary" (click)="teamArrived(a)">Tim tiba</app-button>
+            }
+            <app-button size="sm" variant="danger" (click)="openEnd(a)">Akhiri</app-button>
+          </div>
+        </div>
+      }
+    </div>
+  }
+
+  <div class="kpis">
+    <app-card-widget title="Merah" [value]="board()?.by_color?.['MERAH'] ?? 0" tone="danger" icon="warning" />
+    <app-card-widget title="Kuning" [value]="board()?.by_color?.['KUNING'] ?? 0" tone="warning" icon="clock" />
+    <app-card-widget title="Hijau" [value]="board()?.by_color?.['HIJAU'] ?? 0" tone="success" icon="check-circle" />
+    <app-card-widget title="Rata-rata response (mnt)" [value]="board()?.avg_response_minutes ?? '-'" [subtitle]="(board()?.untriaged ?? 0) + ' belum ditriase'" tone="primary" icon="pulse" />
+  </div>
+
+  <div class="toolbar">
+    <input type="search" class="search" placeholder="Cari nama / No. RM..." (change)="onSearch($any($event.target).value)" aria-label="Cari pasien IGD" />
+    <app-button variant="secondary" (click)="refresh()">Muat ulang</app-button>
+  </div>
+
+  <div class="zones">
+    @for (z of zones; track z.key) {
+      <section class="zone" [class]="z.cls">
+        <p class="zone-title">{{ z.title }} <span class="zone-count">{{ byZone()[z.key].length }}</span></p>
+        @for (it of byZone()[z.key]; track it.registration_id) {
+          <article class="pt" [class.overdue]="it.is_overdue">
+            <div class="pt-head">
+              <span class="pt-name">{{ it.patient_name }}</span>
+              @if (it.level) { <span class="chip">ESI {{ it.level }}</span> }
+              @if (it.active_code) { <span class="chip chip-danger">{{ it.active_code.replace('_', ' ') }}</span> }
+            </div>
+            <p class="muted">{{ it.medical_record_no }} - {{ it.gender }} - {{ ageOf(it.birth_date) }} - {{ it.payer_name }}</p>
+            <p class="cc">{{ it.chief_complaint || 'Keluhan belum dicatat' }}</p>
+            <p class="muted">
+              Datang {{ fmtTime(it.registration_at) }} - tunggu {{ it.waiting_minutes }} mnt
+              @if (it.seen_by_doctor_at) { - dilihat dokter ({{ it.response_minutes }} mnt) } @else if (it.color) { - target {{ it.target_minutes }} mnt }
+            </p>
+            <div class="pt-actions">
+              <app-button size="sm" variant="ghost" *hasPermission="['igd.triage', 'igd.create']" (click)="openTriage(it)">{{ it.color ? 'Re-triase' : 'Triase' }}</app-button>
+              @if (it.color && !it.seen_by_doctor_at) {
+                <app-button size="sm" variant="secondary" *hasPermission="['igd.update', 'igd.create']" (click)="seen(it)">Dokter memeriksa</app-button>
+              }
+              <app-button size="sm" (click)="openWorkspace(it)">RME</app-button>
+            </div>
+          </article>
+        } @empty {
+          <p class="muted">-</p>
+        }
+      </section>
+    }
+  </div>
+}
+
+<app-modal [(open)]="triageOpen" title="Triase IGD (ESI)" [subtitle]="triageTarget()?.patient_name" size="lg">
+  <form [formGroup]="triageForm" class="form-grid">
+    <app-select-search label="Level ESI" [options]="levels" [searchable]="false" [clearable]="false" formControlName="level" [required]="true" />
+    <app-select-search label="Cara datang" [options]="arrivals" [searchable]="false" formControlName="arrival_mode" />
+    <div class="span-2"><app-form-input label="Keluhan utama" formControlName="chief_complaint" [required]="true" /></div>
+    <app-form-input label="Mekanisme cedera" formControlName="mechanism_of_injury" />
+    <app-form-input label="Perkiraan kebutuhan sumber daya (ESI)" type="number" formControlName="needs_resources" />
+    <div class="span-2"><app-checkbox label="Meninggal saat datang (DOA) - label Hitam" formControlName="death_on_arrival" /></div>
+    <div class="span-2 vitals">
+      <app-form-input label="Sistolik" type="number" formControlName="systolic" />
+      <app-form-input label="Diastolik" type="number" formControlName="diastolic" />
+      <app-form-input label="Nadi" type="number" formControlName="heart_rate" />
+      <app-form-input label="Napas" type="number" formControlName="respiratory_rate" />
+      <app-form-input label="SpO2" type="number" formControlName="spo2" />
+      <app-form-input label="Suhu" type="number" step="0.1" formControlName="temperature_c" />
+      <app-form-input label="GCS E" type="number" formControlName="gcs_eye" />
+      <app-form-input label="GCS V" type="number" formControlName="gcs_verbal" />
+      <app-form-input label="GCS M" type="number" formControlName="gcs_motor" />
+      <app-form-input label="Nyeri" type="number" formControlName="pain_score" />
+    </div>
+  </form>
+  <ng-container footer>
+    <app-button variant="secondary" (click)="triageOpen.set(false)">Batal</app-button>
+    <app-button [loading]="saving()" (click)="saveTriage()">Simpan triase</app-button>
+  </ng-container>
+</app-modal>
+
+<app-modal [(open)]="codeOpen" title="Aktivasi kode darurat" size="md">
+  <form [formGroup]="codeForm" class="form-grid">
+    <app-select-search label="Kode" [options]="codeOptions" [searchable]="false" [clearable]="false" formControlName="code_type" [required]="true" />
+    <app-form-input label="Lokasi" formControlName="location" [required]="true" />
+    <div class="span-2"><app-select-search label="Pasien (opsional)" [options]="patientOptions()" formControlName="registration_id" /></div>
+    <div class="span-2"><app-form-input label="Catatan" formControlName="notes" /></div>
+  </form>
+  <ng-container footer>
+    <app-button variant="secondary" (click)="codeOpen.set(false)">Batal</app-button>
+    <app-button variant="danger" [loading]="saving()" (click)="activate()">Aktifkan</app-button>
+  </ng-container>
+</app-modal>
+
+<app-modal [(open)]="endOpen" title="Akhiri aktivasi" [subtitle]="endTarget()?.code_type" size="sm">
+  <form [formGroup]="endForm" class="form-grid one">
+    <app-form-input label="Hasil / outcome" formControlName="outcome" [required]="true" placeholder="ROSC, dirujuk ICU, meninggal, ..." />
+    <app-form-input label="Door-to-needle (menit)" type="number" formControlName="door_to_needle_minutes" />
+    <app-form-input label="Catatan" formControlName="notes" />
+  </form>
+  <ng-container footer>
+    <app-button variant="secondary" (click)="endOpen.set(false)">Batal</app-button>
+    <app-button (click)="endCode()">Akhiri</app-button>
+  </ng-container>
+</app-modal>

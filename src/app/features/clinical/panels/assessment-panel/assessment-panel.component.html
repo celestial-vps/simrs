@@ -1,0 +1,46 @@
+@if (template(); as tpl) {
+  <div class="head">
+    <div>
+      <p class="title">{{ tpl.name }}</p>
+      @if (current(); as cur) {
+        <p class="meta">{{ cur.assessor_name || '-' }} - {{ fmt(cur.assessed_at) }}</p>
+      } @else {
+        <p class="meta">Belum diisi</p>
+      }
+    </div>
+    @if (current(); as cur) {
+      <app-status-badge [status]="cur.status" />
+    }
+  </div>
+
+  @if (errors().length) {
+    <ul class="errors">
+      @for (e of errors(); track $index) {
+        <li>{{ e }}</li>
+      }
+    </ul>
+  }
+
+  <app-dynamic-form
+    [schema]="tpl.form_schema"
+    [value]="current()?.data ?? null"
+    [readonly]="locked()"
+    [icdFetcher]="lookup.icd10Text"
+    [specialtyNotes]="specialtyNotes()"
+    [registrationId]="registrationId()"
+    (valueChange)="onChange($event)"
+  />
+
+  @if (!readonly()) {
+    <div class="actions">
+      @if (locked()) {
+        <app-button variant="secondary" (click)="editing.set(true)">Koreksi asesmen</app-button>
+      } @else {
+        <app-button variant="secondary" [loading]="saving()" (click)="save(false)">Simpan draf</app-button>
+        <app-button [loading]="saving()" (click)="save(true)">Finalisasi & tanda tangan</app-button>
+      }
+    </div>
+  }
+} @else {
+  <p class="meta">Template asesmen belum ditautkan ke poliklinik ini.</p>
+}

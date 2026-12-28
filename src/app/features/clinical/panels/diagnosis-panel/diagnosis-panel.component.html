@@ -1,0 +1,70 @@
+<section class="block">
+  <p class="block-title">Diagnosis (ICD-10)</p>
+  @if (!readonly()) {
+    <form [formGroup]="dxForm" class="row-form" (ngSubmit)="addDiagnosis()">
+      <div class="grow"><app-select-search label="ICD-10" [fetcher]="lookup.icd10" [minChars]="2" formControlName="icd10_id" placeholder="Ketik kode/nama penyakit" [required]="true" /></div>
+      <app-select-search label="Jenis" [options]="dxTypes" [searchable]="false" [clearable]="false" formControlName="diagnosis_type" />
+      <app-select-search label="Kasus" [options]="caseTypes" [searchable]="false" [clearable]="false" formControlName="case_type" />
+      <app-form-input label="Catatan" formControlName="notes" />
+      <div class="btn-cell"><app-button type="submit" [loading]="savingDx()">Tambah</app-button></div>
+    </form>
+  }
+  <table class="tbl">
+    <thead><tr><th>Kode</th><th>Diagnosis</th><th>Jenis</th><th>Kasus</th><th>Oleh</th><th></th></tr></thead>
+    <tbody>
+      @for (d of diagnoses(); track d.id) {
+        <tr>
+          <td class="mono">{{ d.code }}</td>
+          <td>{{ d.name }}@if (d.notes) { <span class="muted"> - {{ d.notes }}</span> }</td>
+          <td><app-status-badge [status]="d.diagnosis_type" [tone]="d.diagnosis_type === 'PRIMER' ? 'teal' : 'slate'" size="sm" /></td>
+          <td>{{ d.case_type }}</td>
+          <td class="muted">{{ d.diagnosed_by || '-' }}</td>
+          <td class="right">
+            @if (!readonly()) {
+              <app-button size="sm" variant="ghost" (click)="removeDiagnosis(d)">Hapus</app-button>
+            }
+          </td>
+        </tr>
+      } @empty {
+        <tr><td colspan="6" class="empty">Belum ada diagnosis. Diagnosis primer wajib sebelum pemeriksaan selesai.</td></tr>
+      }
+    </tbody>
+  </table>
+</section>
+
+@if (withProcedures()) {
+  <section class="block">
+    <p class="block-title">Tindakan (ICD-9-CM)</p>
+    @if (!readonly()) {
+      <form [formGroup]="pxForm" class="row-form" (ngSubmit)="addProcedure()">
+        <div class="grow"><app-select-search label="ICD-9-CM" [fetcher]="lookup.icd9" [minChars]="2" formControlName="icd9cm_id" placeholder="Ketik kode/nama tindakan" [required]="true" /></div>
+        <app-form-input label="Jumlah" type="number" formControlName="quantity" />
+        <app-form-input label="Temuan" formControlName="findings" />
+        <div class="btn-cell"><app-checkbox label="Cito" formControlName="is_cito" /></div>
+        <div class="btn-cell"><app-button type="submit" [loading]="savingPx()">Tambah</app-button></div>
+      </form>
+    }
+    <table class="tbl">
+      <thead><tr><th>Kode</th><th>Tindakan</th><th>Jml</th><th>Waktu</th><th>Pelaksana</th><th>Status</th><th></th></tr></thead>
+      <tbody>
+        @for (p of procedures(); track p.id) {
+          <tr [class.cancelled]="p.status === 'BATAL'">
+            <td class="mono">{{ p.code || '-' }}</td>
+            <td>{{ p.name || '-' }}@if (p.is_cito) { <span class="cito">CITO</span> }@if (p.findings) { <span class="muted"> - {{ p.findings }}</span> }</td>
+            <td>{{ num(p.quantity) }}</td>
+            <td>{{ fmt(p.performed_at) }}</td>
+            <td class="muted">{{ p.performed_by || '-' }}</td>
+            <td><app-status-badge [status]="p.status" size="sm" /></td>
+            <td class="right">
+              @if (!readonly() && p.status !== 'BATAL') {
+                <app-button size="sm" variant="ghost" (click)="cancelProcedure(p)">Batalkan</app-button>
+              }
+            </td>
+          </tr>
+        } @empty {
+          <tr><td colspan="7" class="empty">Belum ada tindakan</td></tr>
+        }
+      </tbody>
+    </table>
+  </section>
+}

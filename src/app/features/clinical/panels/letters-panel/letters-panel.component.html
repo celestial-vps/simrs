@@ -1,0 +1,78 @@
+<div class="two-col no-print">
+  <section class="block">
+    <p class="block-title">Surat (Kontrol / SPRI / PRB / Rujuk Balik)</p>
+    @if (!readonly()) {
+      <form [formGroup]="letterForm" class="form-grid" (ngSubmit)="createLetter()">
+        <app-select-search label="Jenis surat" [options]="letterTypes" [searchable]="false" [clearable]="false" formControlName="letter_type" [required]="true" />
+        <app-form-input label="Rencana tanggal" type="date" formControlName="planned_date" />
+        <app-select-search label="Poliklinik tujuan" [fetcher]="fo.searchPolyclinics" formControlName="polyclinic_id" />
+        <app-select-search label="Dokter" [fetcher]="letterDoctors" formControlName="doctor_id" />
+        <app-form-input label="Diagnosis" formControlName="diagnosis_text" />
+        <app-form-input label="No. surat BPJS (bila ada)" formControlName="bpjs_letter_no" />
+        <div class="span-2"><app-form-input label="Catatan" type="textarea" [rows]="2" formControlName="notes" /></div>
+        @if (letterForm.controls.letter_type.value === 'KONTROL') {
+          <app-checkbox label="Jadwalkan pengingat WhatsApp H-1" formControlName="remind" />
+        }
+        <div class="actions"><app-button type="submit" [loading]="savingLetter()">Buat surat</app-button></div>
+      </form>
+    }
+    <table class="tbl">
+      <thead><tr><th>No.</th><th>Jenis</th><th>Rencana</th><th>Tujuan</th><th></th></tr></thead>
+      <tbody>
+        @for (l of letters(); track l.id) {
+          <tr>
+            <td class="mono">{{ l.letter_no }}</td>
+            <td>{{ letterLabel(l.letter_type) }}</td>
+            <td>{{ fmtDate(l.planned_date) }}</td>
+            <td>{{ l.polyclinic || '-' }}<span class="muted"> {{ l.doctor || '' }}</span></td>
+            <td class="right"><app-button size="sm" variant="ghost" (click)="print(l)">Cetak</app-button></td>
+          </tr>
+        } @empty {
+          <tr><td colspan="5" class="empty">Belum ada surat</td></tr>
+        }
+      </tbody>
+    </table>
+  </section>
+
+  <section class="block">
+    <p class="block-title">Konsul Antar-Poli / Dokter</p>
+    @if (!readonly()) {
+      <form [formGroup]="consultForm" class="form-grid" (ngSubmit)="requestConsult()">
+        <app-select-search label="Poliklinik tujuan" [fetcher]="fo.searchPolyclinics" formControlName="to_polyclinic_id" />
+        <app-select-search label="Dokter tujuan" [fetcher]="consultDoctors" formControlName="to_doctor_id" />
+        <app-select-search label="Urgensi" [options]="urgencies" [searchable]="false" [clearable]="false" formControlName="urgency" />
+        <div class="span-2"><app-form-input label="Alasan / pertanyaan konsul" type="textarea" [rows]="3" formControlName="reason" [required]="true" /></div>
+        <div class="actions span-2"><app-button type="submit" [loading]="savingConsult()">Kirim konsul</app-button></div>
+      </form>
+    }
+    <ul class="consult-list">
+      @for (c of consults(); track c.id) {
+        <li class="consult">
+          <div class="consult-head">
+            <span>Ke {{ c.to_doctor_name || c.to_polyclinic || '-' }} - {{ c.urgency }}</span>
+            <app-status-badge [status]="c.status" size="sm" />
+          </div>
+          <p class="pre">{{ c.reason }}</p>
+          @if (c.answer) {
+            <p class="answer pre"><b>Jawaban:</b> {{ c.answer }}</p>
+          }
+          <p class="muted">{{ fmt(c.requested_at) }} - dari {{ c.from_doctor_name }}</p>
+        </li>
+      } @empty {
+        <li class="empty">Belum ada konsul</li>
+      }
+    </ul>
+  </section>
+</div>
+
+@if (printLetter(); as l) {
+  <div class="print-area letter">
+    <h2>{{ letterLabel(l.letter_type) }}</h2>
+    <p>Nomor: {{ l.letter_no }}{{ l.bpjs_letter_no ? ' / BPJS ' + l.bpjs_letter_no : '' }}</p>
+    <p>Tanggal: {{ fmtDate(l.letter_date) }}</p>
+    <p>Rencana kunjungan: {{ fmtDate(l.planned_date) }}</p>
+    <p>Poliklinik: {{ l.polyclinic || '-' }} - Dokter: {{ l.doctor || '-' }}</p>
+    <p>Diagnosis: {{ l.diagnosis_text || '-' }}</p>
+    <p class="pre">{{ l.notes || '' }}</p>
+  </div>
+}

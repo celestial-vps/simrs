@@ -1,0 +1,41 @@
+<section class="block">
+  <p class="block-title">Antropometri & Kurva Pertumbuhan</p>
+  @if (!readonly()) {
+    <form [formGroup]="form" class="growth-form" (ngSubmit)="save()">
+      <app-form-input label="Tanggal ukur" type="date" formControlName="measured_at" />
+      <app-form-input label="Berat (kg)" type="number" step="0.01" formControlName="weight_kg" />
+      <app-form-input label="TB/PB (cm)" type="number" step="0.1" formControlName="length_height_cm" />
+      <app-form-input label="Lingkar kepala (cm)" type="number" step="0.1" formControlName="head_circumference_cm" />
+      <app-select-search label="Standar" [options]="standards" [searchable]="false" [clearable]="false" formControlName="reference_standard" />
+      <app-form-input label="Z BB/U" type="number" step="0.01" formControlName="z_weight_for_age" />
+      <app-form-input label="Z TB/U" type="number" step="0.01" formControlName="z_height_for_age" />
+      <app-form-input label="Z BB/TB" type="number" step="0.01" formControlName="z_weight_for_height" />
+      <div class="btn-cell"><app-button type="submit" [loading]="saving()">Simpan</app-button></div>
+    </form>
+  }
+
+  <app-tabs [tabs]="tabs" [(active)]="chart" />
+  <div class="chart"><app-line-chart [labels]="labels()" [series]="series()" [height]="230" /></div>
+
+  <table class="tbl">
+    <thead><tr><th>Tanggal</th><th>Umur</th><th>BB</th><th>TB/PB</th><th>LK</th><th>IMT</th><th>Z BB/U</th><th>Z TB/U</th><th>Z BB/TB</th><th>Status gizi</th></tr></thead>
+    <tbody>
+      @for (r of rows(); track r.id) {
+        <tr>
+          <td>{{ fmtDate(r.measured_at) }}</td>
+          <td>{{ num(r.age_months)?.toFixed(1) }} bl</td>
+          <td>{{ num(r.weight_kg) ?? '-' }}</td>
+          <td>{{ num(r.length_height_cm) ?? '-' }}</td>
+          <td>{{ num(r.head_circumference_cm) ?? '-' }}</td>
+          <td>{{ num(r.bmi) ?? '-' }}</td>
+          <td>{{ num(r.z_weight_for_age) ?? '-' }}</td>
+          <td>{{ num(r.z_height_for_age) ?? '-' }}</td>
+          <td>{{ num(r.z_weight_for_height) ?? '-' }}</td>
+          <td>{{ r.nutrition_status || '-' }}</td>
+        </tr>
+      } @empty {
+        <tr><td colspan="10" class="empty">Belum ada pengukuran</td></tr>
+      }
+    </tbody>
+  </table>
+</section>

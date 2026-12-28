@@ -1,0 +1,36 @@
+.head-right {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.dx {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  margin-top: 0.75rem;
+}
+
+.dx .chip {
+  margin: 0 0.25rem 0.25rem 0;
+}
+
+.resume-print {
+  padding: 1.5rem;
+  font-size: 0.9rem;
+  line-height: 1.55;
+  color: #000;
+}
+
+.resume-print h2 {
+  font-size: 1.15rem;
+  font-weight: 700;
+  text-align: center;
+}
+
+.sig {
+  margin-top: 1rem;
+  font-family: ui-monospace, monospace;
+  font-size: 0.7rem;
+  word-break: break-all;
+}

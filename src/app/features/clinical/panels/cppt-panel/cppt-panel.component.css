@@ -1,0 +1,136 @@
+:host {
+  display: block;
+}
+
+.soap-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  border: 1px solid #e2e8f0;
+  border-radius: 0.75rem;
+  background: #fff;
+  padding: 1rem;
+}
+
+.soap-head {
+  display: flex;
+  align-items: flex-end;
+  gap: 1rem;
+  max-width: 28rem;
+}
+
+.editing {
+  font-size: 0.75rem;
+  color: #b45309;
+}
+
+.soap-grid {
+  display: grid;
+  grid-template-columns: repeat(1, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+@media (min-width: 768px) {
+  .soap-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.soap-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.btns {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.trainee-note {
+  font-size: 0.75rem;
+  color: #92400e;
+}
+
+.list-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 1rem 0 0.5rem;
+}
+
+.list-title {
+  font-weight: 600;
+  color: #0f172a;
+}
+
+.filter {
+  width: 14rem;
+}
+
+.cppt-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.cppt-item {
+  border: 1px solid #e2e8f0;
+  border-left: 4px solid #0d9488;
+  border-radius: 0.5rem;
+  background: #fff;
+  padding: 0.6rem 0.8rem;
+  font-size: 0.85rem;
+  color: #334155;
+  white-space: pre-line;
+}
+
+.cppt-draft {
+  border-left-color: #f59e0b;
+  background: #fffbeb;
+}
+
+.cppt-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+  margin-bottom: 0.25rem;
+  font-size: 0.75rem;
+  color: #64748b;
+}
+
+.author {
+  font-weight: 600;
+  color: #0f172a;
+}
+
+.prof {
+  border-radius: 0.25rem;
+  background: #f1f5f9;
+  padding: 0 0.35rem;
+}
+
+.cppt-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  margin-top: 0.35rem;
+  font-size: 0.72rem;
+  color: #64748b;
+}
+
+.hash {
+  font-family: ui-monospace, monospace;
+}
+
+.empty {
+  padding: 1rem;
+  text-align: center;
+  font-size: 0.875rem;
+  color: #64748b;
+}

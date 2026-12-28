@@ -1,0 +1,107 @@
+@if (!readonly()) {
+  <section class="block">
+    <p class="block-title">e-Resep</p>
+    @if (ctx().allergies.length) {
+      <div class="alert alert-danger">Alergi pasien: @for (a of ctx().allergies; track a.id) { {{ a.allergen_name }}; }</div>
+    }
+    <form [formGroup]="head" class="form-grid">
+      <app-select-search label="Jenis resep" [options]="rxTypes" [searchable]="false" [clearable]="false" formControlName="rx_type" />
+      <app-form-input label="Berat badan (kg)" type="number" step="0.1" formControlName="weight_kg" hint="Dipakai cek dosis per kg" />
+      <div class="span-2"><app-form-input label="Catatan untuk farmasi" formControlName="notes" /></div>
+      <app-checkbox label="Cito (didahulukan farmasi)" formControlName="is_cito" />
+    </form>
+
+    <form [formGroup]="itemForm" class="item-form" (ngSubmit)="addItem()">
+      <div class="drug"><app-select-search label="Obat" [fetcher]="lookup.drugs" [minChars]="2" formControlName="drug_id" (selectionChange)="onDrug($event)" [required]="true" /></div>
+      <app-form-input label="Jumlah" type="number" step="0.5" formControlName="qty" [required]="true" />
+      <app-form-input label="Dosis" type="number" step="0.01" formControlName="dose_value" />
+      <app-form-input label="Satuan" formControlName="dose_unit" />
+      <app-select-search label="Aturan pakai" [options]="frequencies" formControlName="frequency" />
+      <app-select-search label="Rute" [options]="routes" [searchable]="false" formControlName="route" />
+      <app-form-input label="Hari" type="number" formControlName="duration_days" />
+      <div class="instr"><app-form-input label="Instruksi" formControlName="instruction" placeholder="Sesudah makan, dll." /></div>
+      <div class="btn-cell"><app-checkbox label="PRN" formControlName="is_prn" /></div>
+      <div class="btn-cell"><app-button type="submit" variant="secondary">Tambah obat</app-button></div>
+    </form>
+
+    <table class="tbl">
+      <thead><tr><th>Obat</th><th>Jml</th><th>Dosis</th><th>Aturan</th><th>Rute</th><th>Hari</th><th></th></tr></thead>
+      <tbody>
+        @for (i of items(); track i.key) {
+          <tr>
+            <td>
+              {{ i.drug.name }}
+              @if (i.drug.is_high_alert) { <span class="chip chip-danger">HIGH ALERT</span> }
+              @if (i.drug.is_lasa) { <span class="chip">LASA</span> }
+              @if (i.drug.formulary_type === 'NON_FORNAS') { <span class="chip">Non-Fornas</span> }
+              @if (i.instruction) { <span class="muted"> - {{ i.instruction }}</span> }
+            </td>
+            <td>{{ i.qty }} {{ i.drug.base_unit }}</td>
+            <td>{{ i.dose_value ?? '-' }} {{ i.dose_unit || '' }}</td>
+            <td>{{ i.frequency || '-' }}{{ i.is_prn ? ' (PRN)' : '' }}</td>
+            <td>{{ i.route || '-' }}</td>
+            <td>{{ i.duration_days ?? '-' }}</td>
+            <td class="right"><app-button size="sm" variant="ghost" (click)="removeItem(i.key)">Hapus</app-button></td>
+          </tr>
+        } @empty {
+          <tr><td colspan="7" class="empty">Belum ada obat</td></tr>
+        }
+      </tbody>
+    </table>
+
+    @if (checked()) {
+      <div class="cdss">
+        <p class="cdss-title">Hasil CDSS</p>
+        @for (a of alerts(); track $index) {
+          <div class="alert" [class.alert-danger]="a.blocking" [class.alert-warning]="!a.blocking">
+            <b>{{ a.type.replace('_', ' ') }} ({{ a.severity }})</b>: {{ a.message }}
+          </div>
+        } @empty {
+          <div class="alert alert-info">Tidak ada peringatan alergi, interaksi, maupun duplikasi.</div>
+        }
+        @if (blocking()) {
+          <form [formGroup]="head">
+            <app-form-input label="Alasan override (wajib untuk peringatan berat)" type="textarea" [rows]="2" formControlName="override_reason" [required]="true" />
+          </form>
+        }
+      </div>
+    }
+
+    <div class="actions">
+      <app-button variant="secondary" [loading]="checking()" (click)="check()">Cek CDSS</app-button>
+      <app-button [loading]="sending()" [disabled]="!items().length" (click)="send()">
+        {{ ctx().staff.is_trainee ? 'Kirim ke DPJP' : 'Kirim ke farmasi' }}
+      </app-button>
+    </div>
+  </section>
+}
+
+<section class="block">
+  <p class="block-title">Riwayat Resep Kunjungan Ini</p>
+  @for (rx of history(); track rx.id) {
+    <div class="rx">
+      <div class="rx-head">
+        <span class="mono">{{ rx.rx_no }}</span>
+        <span>{{ rxTypeLabel(rx.rx_type) }}{{ rx.is_cito ? ' - CITO' : '' }}</span>
+        <span class="muted">{{ rx.doctor_name }} - {{ fmt(rx.prescribed_at) }}</span>
+        <app-status-badge [status]="rx.status" size="sm" />
+        @if (canCancel(rx)) {
+          <app-button size="sm" variant="ghost" (click)="cancel(rx)">Batalkan</app-button>
+        }
+      </div>
+      <ul class="rx-items">
+        @for (it of rx.items; track it.id) {
+          <li>
+            {{ it.drug_name }} - {{ num(it.qty) }} {{ it.base_unit }} - {{ it.frequency || '' }} {{ it.route || '' }}{{ it.is_prn ? ' PRN' : '' }}
+            @if (it.is_high_alert) { <span class="chip chip-danger">HIGH ALERT</span> }
+          </li>
+        }
+      </ul>
+      @if (rx.cdss_override_reason) {
+        <p class="muted">Override CDSS: {{ rx.cdss_override_reason }}</p>
+      }
+    </div>
+  } @empty {
+    <p class="empty">Belum ada resep</p>
+  }
+</section>

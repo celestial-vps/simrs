@@ -1,0 +1,161 @@
+<app-page-header title="Radiologi (RIS/PACS)" subtitle="Worklist modalitas, studi PACS, ekspertise & viewer" [breadcrumbs]="[{ label: 'Penunjang' }, { label: 'Radiologi' }]" />
+
+<div class="bar no-print">
+  <div class="f"><app-select-search label="Modalitas" [options]="modalityOptions" [searchable]="false" [formControl]="modalityCtl" placeholder="Semua" /></div>
+  <div class="f"><app-select-search label="Status" [options]="statusOptions" [searchable]="false" [formControl]="statusCtl" placeholder="Semua" /></div>
+  <div class="f"><app-form-input label="Tanggal" type="date" [formControl]="dateCtl" /></div>
+  <div class="chk"><app-checkbox label="Hanya yang belum final" [formControl]="activeCtl" variant="switch" /></div>
+</div>
+
+<div class="no-print">
+  <app-data-table [columns]="columns" [data]="orders()" [rowClickable]="true" (rowClick)="openOrder($event)" searchPlaceholder="Cari aksesi / pasien..." emptyText="Tidak ada order radiologi">
+    <ng-template appCell="accession_no" let-row><span class="mono">{{ row.accession_no }}</span></ng-template>
+    <ng-template appCell="patient_name" let-row>
+      <div class="cell-patient"><p>{{ row.patient_name }}</p><p class="sub">{{ row.medical_record_no }} - {{ row.location || row.visit_type }}</p></div>
+    </ng-template>
+    <ng-template appCell="exam_name" let-row>
+      {{ row.exam_name }} <span class="chip">{{ row.modality }}</span>
+      @if (row.contrast_required) { <span class="chip chip-danger">kontras</span> }
+      @if (row.is_critical) { <span class="chip chip-danger">kritis</span> }
+    </ng-template>
+    <ng-template appCell="priority" let-row><app-status-badge [status]="row.priority" [tone]="row.priority === 'CITO' ? 'red' : row.priority === 'URGENT' ? 'amber' : 'slate'" size="sm" /></ng-template>
+    <ng-template appCell="status" let-row><app-status-badge [status]="row.status" size="sm" /></ng-template>
+    <ng-template appRowActions let-row><app-button size="sm" variant="ghost" (click)="openOrder(row)">Buka</app-button></ng-template>
+  </app-data-table>
+</div>
+
+<app-modal [(open)]="open" [title]="(detail()?.accession_no ?? '') + ' - ' + (detail()?.exam_name ?? '')" [subtitle]="detail()?.patient_name + ' - ' + detail()?.medical_record_no" size="xl">
+  @if (detail(); as d) {
+    <div class="no-print">
+      <div class="d-head">
+        <div>
+          <p>{{ d.gender === 'L' ? 'Laki-laki' : 'Perempuan' }} - {{ ageOf(d.birth_date) }} - {{ d.location || d.visit_type }} - {{ d.priority }}</p>
+          <p class="muted">Pemesan {{ d.ordered_by_name || '-' }} - {{ fmt(d.ordered_at) }} - {{ d.modality }} {{ d.body_part || '' }}</p>
+          @if (d.allergy_summary) { <p class="chip chip-danger">Alergi: {{ d.allergy_summary }}</p> }
+          @if (d.contrast_required) { <p class="muted">Kontras - kreatinin {{ nfmt(d.creatinine_value, 2) }} mg/dL</p> }
+          @if (d.pregnancy_status) { <p class="muted">Status kehamilan: {{ d.pregnancy_status.replace('_', ' ') }}</p> }
+          @if (d.clinical_info) { <p class="pre">{{ d.clinical_info }}</p> }
+        </div>
+        <app-status-badge [status]="d.status" />
+      </div>
+
+      @if (d.study; as s) {
+        <div class="study">
+          <div>
+            <p><b>Studi PACS</b> {{ s.modality }} - {{ s.series_count }} seri / {{ s.image_count }} gambar - {{ fmt(s.study_date) }}</p>
+            <p class="muted mono">UID {{ s.study_instance_uid }}</p>
+            <p class="muted">Radiografer {{ s.performed_by_name || '-' }}@if (s.dose_dlp_mgycm) { - DLP {{ nfmt(s.dose_dlp_mgycm) }} mGy·cm }</p>
+          </div>
+          @if (s.pacs_viewer_url) {
+            <app-button (click)="openViewer(s.pacs_viewer_url)">Buka viewer PACS</app-button>
+          } @else {
+            <span class="muted">PACS_VIEWER_URL belum dikonfigurasi</span>
+          }
+        </div>
+      }
+
+      <div class="ops" *hasPermission="['radiologi.create', 'radiologi.update']">
+        @if (canSchedule()) {
+          <form [formGroup]="scheduleForm" class="op" (ngSubmit)="schedule()">
+            <app-form-input label="Jadwal" type="datetime-local" formControlName="scheduled_at" />
+            <app-form-input label="AE Title modalitas" formControlName="modality_aet" placeholder="CT01" />
+            <app-button type="submit" variant="secondary" [loading]="saving()">Jadwalkan</app-button>
+          </form>
+        }
+        @if (canStart()) {
+          <app-button variant="secondary" [loading]="saving()" (click)="start()">Pasien masuk ruang pemeriksaan</app-button>
+        }
+        @if (canPerform()) {
+          <form [formGroup]="performForm" class="op op-wide" (ngSubmit)="perform()">
+            <app-form-input label="StudyInstanceUID (kosong = otomatis)" formControlName="study_instance_uid" />
+            <app-form-input label="Seri" type="number" formControlName="series_count" />
+            <app-form-input label="Gambar" type="number" formControlName="image_count" />
+            <app-form-input label="DLP (mGy·cm)" type="number" formControlName="dose_dlp_mgycm" />
+            <app-form-input label="URL viewer (opsional)" formControlName="pacs_viewer_url" hint="Kosong = dari PACS_VIEWER_URL" />
+            <app-button type="submit" [loading]="saving()">Studi selesai</app-button>
+          </form>
+        }
+      </div>
+
+      <section class="sec">
+        <p class="card-title">Key image / lampiran</p>
+        <ul class="att">
+          @for (a of attachments(); track a.id) {
+            <li><button type="button" class="link" (click)="openAttachment(a)">{{ a.file_name }}</button> <span class="muted">{{ fmt(a.created_at) }}</span></li>
+          } @empty {
+            <li class="muted">Belum ada lampiran</li>
+          }
+        </ul>
+        <div *hasPermission="['radiologi.create', 'radiologi.update']"><app-file-uploader accept="image/*,.pdf" (filesChange)="upload($event)" /></div>
+      </section>
+
+      <section class="sec">
+        <p class="card-title">Ekspertise radiolog</p>
+        @if (d.report?.is_critical) { <div class="alert alert-danger">Temuan kritis - laporkan segera ke DPJP</div> }
+        @if (canReport()) {
+          <form [formGroup]="reportForm" class="form-grid" *hasPermission="'radiologi.update'">
+            <div class="span-2"><app-form-input label="Temuan" type="textarea" [rows]="6" formControlName="findings" [required]="true" /></div>
+            <div class="span-2"><app-form-input label="Kesan" type="textarea" [rows]="3" formControlName="impression" [required]="true" /></div>
+            <div class="span-2"><app-form-input label="Saran" type="textarea" [rows]="2" formControlName="recommendation" /></div>
+            <app-checkbox label="Temuan kritis" formControlName="is_critical" />
+            <div class="actions">
+              <app-button variant="secondary" [loading]="saving()" (click)="saveReport()">Simpan draf</app-button>
+              @if (canSign()) {
+                <app-button *hasPermission="'radiologi.approve'" [loading]="saving()" (click)="sign()">Tanda tangan (FINAL)</app-button>
+              }
+            </div>
+          </form>
+        } @else if (d.report; as r) {
+          <p class="pre"><b>Temuan:</b> {{ r.findings }}</p>
+          <p class="pre"><b>Kesan:</b> {{ r.impression }}</p>
+          @if (r.recommendation) { <p class="pre"><b>Saran:</b> {{ r.recommendation }}</p> }
+          <p class="muted">{{ r.radiologist_name || '-' }} - {{ r.status }} {{ fmt(r.verified_at) }}@if (r.signature_hash) { - TTE {{ r.signature_hash.slice(0, 16) }}... }</p>
+        } @else {
+          <p class="muted">Ekspertise tersedia setelah studi selesai</p>
+        }
+        @if (canAddendum()) {
+          <div class="op" *hasPermission="'radiologi.approve'">
+            <div class="grow"><app-form-input label="Addendum" type="textarea" [rows]="2" [formControl]="addendumCtl" /></div>
+            <app-button variant="secondary" [loading]="saving()" (click)="addendum()">Tambah addendum</app-button>
+          </div>
+        }
+      </section>
+
+      @if (d.prior_studies.length) {
+        <section class="sec">
+          <p class="card-title">Pemeriksaan sebelumnya</p>
+          <ul class="att">
+            @for (p of d.prior_studies; track p.id) {
+              <li><button type="button" class="link" (click)="openOrder(p)">{{ p.accession_no }} {{ p.exam_name }}</button> <span class="muted">{{ fmt(p.ordered_at) }}</span></li>
+            }
+          </ul>
+        </section>
+      }
+
+      @if (canCancel()) {
+        <div class="op sec" *hasPermission="['radiologi.delete', 'radiologi.update']">
+          <div class="grow"><app-form-input label="Alasan batal" [formControl]="cancelCtl" /></div>
+          <app-button variant="ghost" (click)="cancel()">Batalkan order</app-button>
+        </div>
+      }
+    </div>
+
+    @if (d.report; as r) {
+      <div class="print-area report-print">
+        <h2>HASIL PEMERIKSAAN RADIOLOGI</h2>
+        <p>{{ d.patient_name }} - {{ d.medical_record_no }} - {{ ageOf(d.birth_date) }}</p>
+        <p>{{ d.exam_name }} - Aksesi {{ d.accession_no }} - {{ fmt(d.study?.study_date ?? d.ordered_at) }}</p>
+        <hr />
+        <p class="pre"><b>Temuan:</b><br />{{ r.findings }}</p>
+        <p class="pre"><b>Kesan:</b><br />{{ r.impression }}</p>
+        @if (r.recommendation) { <p class="pre"><b>Saran:</b> {{ r.recommendation }}</p> }
+        <p>{{ r.radiologist_name }}</p>
+        @if (r.signature_hash) { <p class="mono small">TTE {{ r.signature_hash }}</p> }
+      </div>
+    }
+  }
+  <ng-container footer>
+    @if (detail()?.report) { <app-button variant="secondary" (click)="print()">Cetak hasil</app-button> }
+    <app-button variant="secondary" (click)="open.set(false)">Tutup</app-button>
+  </ng-container>
+</app-modal>

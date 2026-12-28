@@ -1,0 +1,87 @@
+@if (schema(); as s) {
+  <form [formGroup]="form" class="dyn-form" (submit)="$event.preventDefault()">
+    @for (sec of s.sections; track sec.key) {
+      <fieldset class="dyn-section">
+        <legend class="dyn-title">{{ sec.title }}</legend>
+        <div class="dyn-grid">
+          @for (f of sec.fields; track f.name) {
+            <div [class.dyn-wide]="f.type === 'textarea' || f.type === 'multiselect' || f.type === 'bodymap' || f.type === 'file' || f.type === 'drawing' || isSpecialty(f)">
+              @switch (f.type) {
+                @case ('select') {
+                  <app-select-search [label]="f.label" [required]="!!f.required" [options]="optionsOf(f)" [searchable]="false" [formControl]="control(f.name)" />
+                }
+                @case ('icd10') {
+                  <app-select-search [label]="f.label" [required]="!!f.required" [fetcher]="icdFetcher()" [minChars]="2" [selectedLabel]="control(f.name).value ?? ''" [formControl]="control(f.name)" placeholder="Ketik kode/nama diagnosis" />
+                }
+                @case ('multiselect') {
+                  <p class="dyn-label">{{ f.label }} @if (f.required) { <span class="dyn-req">*</span> }</p>
+                  <div class="dyn-checks" [formGroup]="group(f.name)">
+                    @for (o of multiOptions(f); track o; let i = $index) {
+                      <app-checkbox [label]="o" [formControlName]="optKey(i)" />
+                    }
+                  </div>
+                }
+                @case ('bodymap') {
+                  <p class="dyn-label">{{ f.label }} (regio tubuh) @if (f.required) { <span class="dyn-req">*</span> }</p>
+                  <div class="dyn-checks dyn-checks-body" [formGroup]="group(f.name)">
+                    @for (o of multiOptions(f); track o; let i = $index) {
+                      <app-checkbox [label]="o" [formControlName]="optKey(i)" />
+                    }
+                  </div>
+                }
+                @case ('file') {
+                  <p class="dyn-label">{{ f.label }} @if (f.required) { <span class="dyn-req">*</span> }</p>
+                  @if (!readonly()) {
+                    <app-file-uploader accept=".pdf,image/*" [disabled]="uploading() === f.name || !registrationId()" (filesChange)="upload(f, $event)" />
+                  }
+                  @if (uploadError()) {
+                    <p class="dyn-error">{{ uploadError() }}</p>
+                  }
+                  <ul class="dyn-files">
+                    @for (file of files()[f.name] ?? []; track file.id) {
+                      <li>
+                        <button type="button" class="dyn-link" (click)="download(file)">{{ file.name }}</button>
+                        @if (!readonly()) {
+                          <app-button size="sm" variant="ghost" (click)="removeFile(f, file.id)">Lepas</app-button>
+                        }
+                      </li>
+                    } @empty {
+                      <li class="dyn-muted">Belum ada berkas</li>
+                    }
+                  </ul>
+                }
+                @case ('drawing') {
+                  <p class="dyn-label">{{ f.label }}</p>
+                  @if (drawings()[f.name]; as img) {
+                    <img [src]="img" [alt]="f.label" class="dyn-drawing" />
+                    @if (!readonly()) {
+                      <app-button size="sm" variant="secondary" (click)="clearDrawing(f.name)">Gambar ulang</app-button>
+                    }
+                  } @else if (!readonly()) {
+                    <canvas width="640" height="260" class="dyn-canvas"
+                      (pointerdown)="startDraw(f.name, $event)" (pointermove)="moveDraw(f.name, $event)" (pointerup)="endDraw(f.name, $event)"></canvas>
+                    <p class="dyn-muted">Gambar dengan mouse/stylus; tersimpan otomatis saat garis dilepas.</p>
+                  } @else {
+                    <p class="dyn-muted">Tidak ada gambar</p>
+                  }
+                }
+                @default {
+                  @if (isSpecialty(f)) {
+                    <div class="dyn-specialty">
+                      <p class="dyn-label">{{ f.label }} @if (f.required) { <span class="dyn-req">*</span> }</p>
+                      <p class="dyn-muted">{{ noteFor(f) }}</p>
+                    </div>
+                  } @else {
+                    <app-form-input [label]="f.label" [required]="!!f.required" [type]="inputType(f)" [min]="f.min" [max]="f.max" [formControl]="control(f.name)" />
+                  }
+                }
+              }
+            </div>
+          }
+        </div>
+      </fieldset>
+    }
+  </form>
+} @else {
+  <p class="dyn-muted">Template asesmen tidak tersedia.</p>
+}

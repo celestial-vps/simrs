@@ -1,0 +1,35 @@
+<app-page-header title="Rawat Inap" subtitle="Pasien rawat inap, CPPT harian, visite dokter & resume medis pulang" [breadcrumbs]="[{ label: 'Pelayanan Klinis' }, { label: 'Rawat Inap' }]" />
+
+@if (ctx(); as c) {
+  <div class="ws-bar"><app-button variant="ghost" (click)="back()">← Kembali ke daftar pasien</app-button></div>
+  <app-patient-banner [ctx]="c" (allergiesChange)="onAllergies($event)" />
+  <div class="tabs-wrap"><app-tabs [tabs]="tabs" [(active)]="tab" /></div>
+  @switch (tab()) {
+    @case ('cppt') { <app-cppt-panel [ctx]="c" [entryTypes]="entryTypes" /> }
+    @case ('ttv') { <section class="card"><app-vitals-panel [registrationId]="c.registration.registration_id" /></section> }
+    @case ('asesmen') {
+      <div class="ws-grid">
+        <section class="card"><h3 class="card-title">Asesmen keperawatan</h3><app-assessment-panel [registrationId]="c.registration.registration_id" [template]="c.nurse_template" /></section>
+        <section class="card"><h3 class="card-title">Asesmen medis</h3><app-assessment-panel [registrationId]="c.registration.registration_id" [template]="c.doctor_template" /></section>
+      </div>
+    }
+    @case ('diagnosis') { <app-diagnosis-panel [registrationId]="c.registration.registration_id" /> }
+    @case ('penunjang') { <app-orders-panel [registrationId]="c.registration.registration_id" [gender]="c.registration.gender" /> }
+    @case ('resep') { <app-rx-panel [ctx]="c" defaultRxType="RAWAT_INAP" /> }
+    @case ('surat') { <app-letters-panel [registrationId]="c.registration.registration_id" /> }
+    @case ('resume') { <app-resume-panel [ctx]="c" /> }
+  }
+} @else {
+  <div class="filters single"><app-select-search label="Bangsal" [options]="wardOptions()" [formControl]="wardCtl" placeholder="Semua bangsal" /></div>
+  <app-data-table #table [columns]="columns" [loader]="load" [extraParams]="params()" [rowClickable]="true" (rowClick)="open($event)"
+    searchPlaceholder="Cari nama, No. RM, bed..." emptyText="Tidak ada pasien rawat inap">
+    <ng-template appCell="bed_code" let-row><span class="mono">{{ row.bed_code || '-' }}</span></ng-template>
+    <ng-template appCell="patient_name" let-row>
+      <div class="cell-patient">
+        <p>{{ row.patient_name }} @if (row.allergy_count) { <span class="allergy">alergi</span> } @if (row.draft_count) { <span class="chip">{{ row.draft_count }} draf</span> }</p>
+        <p class="sub">{{ row.medical_record_no }} - {{ row.gender }} - {{ ageOf(row.birth_date) }} - {{ row.payer_name }}</p>
+      </div>
+    </ng-template>
+    <ng-template appRowActions let-row><app-button size="sm" variant="ghost" (click)="open(row)">Buka</app-button></ng-template>
+  </app-data-table>
+}

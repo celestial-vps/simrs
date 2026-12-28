@@ -1,0 +1,37 @@
+:host {
+  display: block;
+}
+
+.head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  margin-bottom: 0.75rem;
+}
+
+.title {
+  font-weight: 600;
+  color: #0f172a;
+}
+
+.meta {
+  font-size: 0.75rem;
+  color: #64748b;
+}
+
+.errors {
+  margin-bottom: 0.75rem;
+  border-radius: 0.5rem;
+  background: #fef2f2;
+  padding: 0.5rem 0.75rem;
+  font-size: 0.8rem;
+  color: #b91c1c;
+  list-style: disc inside;
+}
+
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  margin-top: 1rem;
+}

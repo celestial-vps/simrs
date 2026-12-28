@@ -1,0 +1,33 @@
+@if (hasData()) {
+  <div class="chart-legend">
+    @for (s of plotted(); track s.label) {
+      <span class="legend-item"><span class="legend-swatch" [style.background]="s.color"></span>{{ s.label }}</span>
+    }
+    @if (unit()) {
+      <span class="legend-unit">{{ unit() }}</span>
+    }
+  </div>
+  <svg [attr.viewBox]="'0 0 ' + width + ' ' + height()" class="chart-svg" role="img" aria-label="Grafik">
+    @for (g of gridLines(); track $index) {
+      <line [attr.x1]="padLeft" [attr.x2]="width - 12" [attr.y1]="g.y" [attr.y2]="g.y" class="grid-line" />
+      <text [attr.x]="padLeft - 6" [attr.y]="g.y + 3" text-anchor="end" class="axis-text">{{ g.label }}</text>
+    }
+    @for (t of xTicks(); track $index) {
+      @if (t.show) {
+        <text [attr.x]="t.x" [attr.y]="height() - 8" text-anchor="middle" class="axis-text">{{ t.label }}</text>
+      }
+    }
+    @for (s of plotted(); track s.label) {
+      @for (p of s.paths; track $index) {
+        <path [attr.d]="p" fill="none" [attr.stroke]="s.color" stroke-width="2" [attr.stroke-dasharray]="s.dashed ? '6 4' : null" />
+      }
+      @for (d of s.dots; track $index) {
+        <circle [attr.cx]="d.x" [attr.cy]="d.y" r="3" [attr.fill]="s.color">
+          <title>{{ s.label }}: {{ d.v }}</title>
+        </circle>
+      }
+    }
+  </svg>
+} @else {
+  <p class="chart-empty">{{ emptyText() }}</p>
+}

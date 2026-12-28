@@ -1,0 +1,54 @@
+<section class="block">
+  <div class="block-head">
+    <p class="block-title">Odontogram (FDI)</p>
+    <div class="legend">
+      <span><i class="sw tooth-sound"></i>Sehat</span>
+      <span><i class="sw tooth-caries"></i>Karies/fraktur</span>
+      <span><i class="sw tooth-filling"></i>Tambalan/implan</span>
+      <span><i class="sw tooth-crown"></i>Mahkota/jembatan</span>
+      <span><i class="sw tooth-rct"></i>PSA</span>
+      <span><i class="sw tooth-missing"></i>Hilang/sisa akar</span>
+    </div>
+  </div>
+  <div class="chart">
+    @for (row of rows; track $index) {
+      <div class="row" [class.row-baby]="$index === 1 || $index === 2" [class.row-gap]="$index === 2">
+        @for (t of row; track t) {
+          <button type="button" class="tooth" [class]="toothClass(t)" [disabled]="readonly()" (click)="pick(t)" [attr.aria-label]="'Gigi ' + t">
+            <span>{{ t }}</span>
+          </button>
+        }
+      </div>
+    }
+  </div>
+  <p class="muted">Klik gigi untuk mencatat kondisi per permukaan (M/D/O/B/L/P/I).</p>
+</section>
+
+<app-modal [(open)]="open" [title]="'Gigi ' + selected()" size="md">
+  <ul class="tooth-hist">
+    @for (e of toothEntries(); track e.id) {
+      <li>
+        <b>{{ surfaceLabel(e.surface) }}</b>: {{ label(e.condition_code) }}
+        @if (e.treatment_planned) { <span class="muted"> - rencana: {{ e.treatment_planned }}</span> }
+        @if (e.treatment_done) { <span class="muted"> - dilakukan: {{ e.treatment_done }}</span> }
+      </li>
+    } @empty {
+      <li class="muted">Belum ada catatan untuk gigi ini</li>
+    }
+  </ul>
+  @if (!readonly()) {
+    <form [formGroup]="form" class="form-grid">
+      <app-select-search label="Permukaan" [options]="surfaces" [searchable]="false" [clearable]="false" formControlName="surface" />
+      <app-select-search label="Kondisi" [options]="conditions" [searchable]="false" [clearable]="false" formControlName="condition_code" [required]="true" />
+      <app-form-input label="Rencana perawatan" formControlName="treatment_planned" />
+      <app-form-input label="Perawatan dilakukan" formControlName="treatment_done" />
+      <div class="span-2"><app-form-input label="Catatan" formControlName="notes" /></div>
+    </form>
+  }
+  <ng-container footer>
+    <app-button variant="secondary" (click)="open.set(false)">Tutup</app-button>
+    @if (!readonly()) {
+      <app-button [loading]="saving()" (click)="save()">Simpan kondisi</app-button>
+    }
+  </ng-container>
+</app-modal>

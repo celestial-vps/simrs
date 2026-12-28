@@ -1,0 +1,91 @@
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+}
+
+.f {
+  width: 12rem;
+}
+
+.chk {
+  padding-bottom: 0.5rem;
+}
+
+.d-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  font-size: 0.85rem;
+}
+
+.study {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-top: 0.75rem;
+  border-radius: 0.5rem;
+  background: #f0fdfa;
+  padding: 0.6rem 0.8rem;
+  font-size: 0.85rem;
+}
+
+.ops {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.75rem;
+  margin-top: 0.75rem;
+}
+
+.op {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.5rem;
+}
+
+.op-wide {
+  width: 100%;
+}
+
+.grow {
+  flex: 1;
+}
+
+.sec {
+  margin-top: 0.85rem;
+  border-top: 1px solid #f1f5f9;
+  padding-top: 0.6rem;
+}
+
+.att {
+  margin-bottom: 0.5rem;
+  font-size: 0.85rem;
+}
+
+.link {
+  color: #0f766e;
+  text-decoration: underline;
+}
+
+.report-print {
+  padding: 1.5rem;
+  font-size: 0.95rem;
+  line-height: 1.6;
+  color: #000;
+}
+
+.report-print h2 {
+  text-align: center;
+  font-weight: 700;
+}
+
+.small {
+  font-size: 0.7rem;
+  word-break: break-all;
+}

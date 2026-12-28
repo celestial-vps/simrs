@@ -1,0 +1,70 @@
+@if (!readonly()) {
+  <form [formGroup]="form" class="soap-form" (ngSubmit)="save()">
+    <div class="soap-head">
+      <app-select-search label="Jenis entri" [options]="typeOptions()" [searchable]="false" [clearable]="false" formControlName="entry_type" />
+      @if (editingId()) {
+        <p class="editing">Mengubah draf CPPT</p>
+      }
+    </div>
+    <div class="soap-grid">
+      <app-form-input label="S - Subjektif" type="textarea" [rows]="3" formControlName="subjective" />
+      <app-form-input label="O - Objektif" type="textarea" [rows]="3" formControlName="objective" />
+      <app-form-input label="A - Asesmen" type="textarea" [rows]="3" formControlName="assessment" />
+      <app-form-input label="P - Rencana" type="textarea" [rows]="3" formControlName="plan" />
+    </div>
+    <app-form-input label="Instruksi (PPA lain / perawat)" type="textarea" [rows]="2" formControlName="instruction" />
+    <div class="soap-actions">
+      @if (!ctx().staff.is_trainee) {
+        <app-checkbox label="Simpan sebagai draf (belum ditandatangani)" formControlName="draft" />
+      } @else {
+        <p class="trainee-note">Entri PPDS/Koas otomatis menjadi draf dan dikirim ke DPJP untuk verifikasi.</p>
+      }
+      <div class="btns">
+        @if (editingId()) {
+          <app-button variant="secondary" (click)="cancelEdit()">Batal</app-button>
+        }
+        <app-button type="submit" [loading]="saving()">{{ editingId() ? 'Simpan perubahan' : 'Simpan CPPT' }}</app-button>
+      </div>
+    </div>
+  </form>
+}
+
+<div class="list-head">
+  <p class="list-title">Riwayat CPPT</p>
+  <div class="filter"><app-select-search [options]="filterOptions" [searchable]="false" placeholder="Semua jenis" [formControl]="filterCtl" /></div>
+</div>
+
+<ul class="cppt-list">
+  @for (r of visible(); track r.id) {
+    <li class="cppt-item" [class.cppt-draft]="r.status === 'DRAFT'">
+      <div class="cppt-meta">
+        <span class="author">{{ r.author_name }}</span>
+        <span class="prof">{{ r.profession }}</span>
+        <span>{{ r.entry_type.replace('_', ' ') }}</span>
+        <span>{{ fmt(r.entry_at) }}</span>
+        <app-status-badge [status]="r.status" size="sm" />
+      </div>
+      @if (r.subjective) { <p><b>S:</b> {{ r.subjective }}</p> }
+      @if (r.objective) { <p><b>O:</b> {{ r.objective }}</p> }
+      @if (r.assessment) { <p><b>A:</b> {{ r.assessment }}</p> }
+      @if (r.plan) { <p><b>P:</b> {{ r.plan }}</p> }
+      @if (r.instruction) { <p><b>Instruksi:</b> {{ r.instruction }}</p> }
+      <div class="cppt-foot">
+        @if (r.verified_by_name) {
+          <span>Diverifikasi {{ r.verified_by_name }} - {{ fmt(r.verified_at) }}</span>
+        }
+        @if (r.signature_hash) {
+          <span class="hash" [title]="r.signature_hash">TTE {{ r.signature_hash.slice(0, 12) }}...</span>
+        }
+        @if (canEdit(r)) {
+          <app-button size="sm" variant="ghost" (click)="edit(r)">Ubah</app-button>
+          @if (!ctx().staff.is_trainee) {
+            <app-button size="sm" variant="secondary" (click)="sign(r)">Tanda tangan</app-button>
+          }
+        }
+      </div>
+    </li>
+  } @empty {
+    <li class="empty">Belum ada catatan</li>
+  }
+</ul>

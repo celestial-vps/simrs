@@ -1,0 +1,134 @@
+<app-page-header title="Diet Pasien (Gizi)" subtitle="Order diet rawat inap, jadwal saji, produksi dapur & distribusi" [breadcrumbs]="[{ label: 'Penunjang' }, { label: 'Gizi' }]" />
+
+<div class="no-print">
+  <app-tabs [tabs]="tabs" [(active)]="tab" />
+  <div class="tabs-wrap"></div>
+</div>
+
+@if (tab() === 'diet') {
+  <div class="kpis">
+    <app-card-widget title="Pasien rawat inap" [value]="totalPatients()" icon="bed" tone="primary" />
+    <app-card-widget title="Belum ada order diet" [value]="withoutDiet()" icon="warning" [tone]="withoutDiet() ? 'warning' : 'success'" />
+  </div>
+  <div class="filters single"><app-select-search label="Bangsal" [options]="wardOptions()" [formControl]="wardCtl" placeholder="Semua bangsal" /></div>
+  <app-data-table [columns]="columns" [data]="patients()" [rowClickable]="true" (rowClick)="openOrder($event)" searchPlaceholder="Cari pasien / bed..." emptyText="Tidak ada pasien rawat inap">
+    <ng-template appCell="bed_code" let-row><span class="mono">{{ row.bed_code }}</span></ng-template>
+    <ng-template appCell="patient_name" let-row>
+      <div class="cell-patient"><p>{{ row.patient_name }}</p><p class="sub">{{ row.medical_record_no }} - {{ ageOf(row.birth_date) }} - {{ row.diagnosis_on_admit || '-' }}</p></div>
+    </ng-template>
+    <ng-template appCell="diet_name" let-row>
+      @if (row.diet_name) {
+        {{ row.diet_name }} <span class="chip">{{ row.texture?.replace('_', ' ') }}</span>
+      } @else {
+        <span class="chip chip-danger">Belum ada diet</span>
+      }
+    </ng-template>
+    <ng-template appCell="food_allergies" let-row>{{ row.food_allergies || row.allergy_summary || '-' }}</ng-template>
+    <ng-template appRowActions let-row>
+      <app-button *hasPermission="['gizi.create', 'ranap.create']" size="sm" [variant]="row.diet_order_id ? 'ghost' : 'primary'" (click)="openOrder(row)">{{ row.diet_order_id ? 'Ubah' : 'Order diet' }}</app-button>
+    </ng-template>
+  </app-data-table>
+} @else {
+  <div class="bar no-print">
+    <div class="f"><app-form-input label="Tanggal saji" type="date" [formControl]="mealDate" /></div>
+    <div class="f"><app-select-search label="Waktu makan" [options]="mealTimes" [searchable]="false" [formControl]="mealTimeCtl" placeholder="Semua" /></div>
+    <div class="f"><app-select-search label="Bangsal" [options]="wardOptions()" [formControl]="mealWardCtl" placeholder="Semua" /></div>
+    <div class="btns">
+      <app-button *hasPermission="['gizi.create', 'gizi.update']" [loading]="saving()" (click)="generate()">Buat jadwal saji</app-button>
+      <app-button variant="secondary" (click)="print()">Cetak produksi</app-button>
+    </div>
+  </div>
+
+  @if (meals(); as ml) {
+    <div class="split">
+      <section class="card">
+        <p class="card-title">Rekap produksi dapur</p>
+        <div class="status-row">
+          @for (s of mealStatuses; track s.value) {
+            <span class="chip">{{ s.label }}: {{ ml.by_status[s.value] ?? 0 }}</span>
+          }
+        </div>
+        <table class="tbl">
+          <thead><tr><th>Waktu</th><th>Diet</th><th>Tekstur</th><th class="right">Porsi</th></tr></thead>
+          <tbody>
+            @for (p of ml.production; track p.meal_time + p.diet_code + p.texture) {
+              <tr><td>{{ p.meal_time.replace('_', ' ') }}</td><td>{{ p.diet_name }}</td><td>{{ p.texture.replace('_', ' ') }}</td><td class="right"><b>{{ p.portions }}</b></td></tr>
+            } @empty {
+              <tr><td colspan="4" class="empty">Belum ada jadwal saji. Klik "Buat jadwal saji".</td></tr>
+            }
+          </tbody>
+        </table>
+      </section>
+
+      <section class="no-print">
+        <div class="bulk" *hasPermission="'gizi.update'">
+          <app-button size="sm" variant="ghost" (click)="pickAll('DIJADWALKAN')">Pilih semua terjadwal</app-button>
+          <app-button size="sm" variant="ghost" (click)="pickAll('DISIAPKAN')">Pilih semua disiapkan</app-button>
+          <app-button size="sm" variant="secondary" [loading]="saving()" (click)="bulk('DISIAPKAN')">Tandai disiapkan ({{ selectedMeals().size }})</app-button>
+          <app-button size="sm" [loading]="saving()" (click)="bulk('DIANTAR')">Tandai diantar ({{ selectedMeals().size }})</app-button>
+        </div>
+        <app-data-table [columns]="mealColumns" [data]="ml.items" [initialPerPage]="50" searchPlaceholder="Cari pasien / diet..." emptyText="Tidak ada porsi">
+          <ng-template appCell="pick" let-row>
+            <input type="checkbox" [checked]="isPicked(row.id)" (change)="togglePick(row.id)" [attr.aria-label]="'Pilih ' + row.patient_name" />
+          </ng-template>
+          <ng-template appCell="meal_time" let-row>{{ row.meal_time.replace('_', ' ') }}</ng-template>
+          <ng-template appCell="diet_name" let-row>
+            {{ row.diet_name }} <span class="chip">{{ row.texture.replace('_', ' ') }}</span>
+            @if (row.food_allergies) { <span class="chip chip-danger">{{ row.food_allergies }}</span> }
+          </ng-template>
+          <ng-template appCell="portion_eaten_pct" let-row>{{ row.portion_eaten_pct === null ? '-' : row.portion_eaten_pct + '%' }}</ng-template>
+          <ng-template appCell="status" let-row><app-status-badge [status]="row.status" size="sm" /></ng-template>
+          <ng-template appRowActions let-row>
+            <ng-container *hasPermission="['gizi.update', 'ranap.update']">
+              @if (row.status === 'DIANTAR' || row.status === 'TIDAK_DIMAKAN') {
+                <app-button size="sm" variant="ghost" (click)="openPortion(row)">Sisa</app-button>
+              }
+              @if (row.status !== 'DITOLAK' && row.status !== 'TIDAK_DIMAKAN') {
+                <app-button size="sm" variant="ghost" (click)="setStatus(row, 'DITOLAK')">Tolak</app-button>
+              }
+            </ng-container>
+          </ng-template>
+        </app-data-table>
+      </section>
+    </div>
+  }
+}
+
+<app-modal [(open)]="orderOpen" title="Order diet" [subtitle]="target()?.patient_name + ' - ' + target()?.ward_name + ' ' + target()?.bed_code" size="lg">
+  @if (target(); as p) {
+    <p class="muted note">DPJP {{ p.dpjp_name || '-' }} - Diagnosis {{ p.diagnosis_on_admit || '-' }} - Alergi {{ p.allergy_summary || '-' }}</p>
+    <form [formGroup]="orderForm" class="form-grid">
+      <app-select-search label="Jenis diet" [options]="dietOptions()" formControlName="diet_type_id" [required]="true" />
+      <app-select-search label="Tekstur / bentuk" [options]="textures" [searchable]="false" [clearable]="false" formControlName="texture" />
+      <div class="span-2"><app-form-input label="Alergi / pantangan makanan" formControlName="food_allergies" /></div>
+      <app-form-input label="Mulai" type="date" formControlName="start_date" />
+      <app-form-input label="Selesai (opsional)" type="date" formControlName="end_date" />
+    </form>
+    <p class="card-title hist">Riwayat diet</p>
+    <table class="tbl">
+      <thead><tr><th>Diet</th><th>Tekstur</th><th>Periode</th><th>Status</th><th>Oleh</th></tr></thead>
+      <tbody>
+        @for (h of history(); track h.id) {
+          <tr><td>{{ h.diet_name }}</td><td>{{ h.texture.replace('_', ' ') }}</td><td>{{ fmtDate(h.start_date) }} – {{ fmtDate(h.end_date) }}</td><td><app-status-badge [status]="h.status" size="sm" /></td><td class="muted">{{ h.ordered_by_name || '-' }}</td></tr>
+        } @empty {
+          <tr><td colspan="5" class="empty">Belum ada riwayat</td></tr>
+        }
+      </tbody>
+    </table>
+  }
+  <ng-container footer>
+    <app-button variant="secondary" (click)="orderOpen.set(false)">Batal</app-button>
+    @if (target()?.diet_order_id) {
+      <app-button *hasPermission="['gizi.update', 'ranap.update']" variant="ghost" (click)="stopOrder(target()!)">Hentikan diet</app-button>
+    }
+    <app-button *hasPermission="['gizi.create', 'ranap.create']" [loading]="saving()" (click)="saveOrder()">Simpan order</app-button>
+  </ng-container>
+</app-modal>
+
+<app-modal [(open)]="portionOpen" title="Sisa makanan" [subtitle]="portionTarget()?.patient_name + ' - ' + portionTarget()?.meal_time" size="sm">
+  <app-select-search label="Porsi yang dimakan" [options]="portionOptions" [searchable]="false" [clearable]="false" [formControl]="portionCtl" />
+  <ng-container footer>
+    <app-button variant="secondary" (click)="portionOpen.set(false)">Batal</app-button>
+    <app-button (click)="savePortion()">Simpan</app-button>
+  </ng-container>
+</app-modal>

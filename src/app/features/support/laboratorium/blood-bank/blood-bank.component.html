@@ -1,0 +1,206 @@
+<app-tabs [tabs]="tabs" [(active)]="tab" />
+<div class="tabs-wrap"></div>
+
+@if (tab() === 'requests') {
+  <div class="bar">
+    <div class="f"><app-select-search label="Status" [options]="reqStatuses" [searchable]="false" [formControl]="reqStatusCtl" placeholder="Aktif & 3 hari terakhir" /></div>
+    <app-button *hasPermission="['lab.create', 'rme.create', 'igd.create', 'ranap.create', 'icu.create']" (click)="openRequest()">Permintaan darah baru</app-button>
+  </div>
+  <section class="card tbl-wrap">
+    <table class="tbl">
+      <thead><tr><th>No.</th><th>Pasien</th><th>Gol. pasien</th><th>Komponen</th><th>Jml</th><th>Urgensi</th><th>Cocok/keluar</th><th>Status</th><th></th></tr></thead>
+      <tbody>
+        @for (r of requests(); track r.id) {
+          <tr>
+            <td class="mono">{{ r.request_no }}</td>
+            <td>{{ r.patient_name }}<p class="sub">{{ r.medical_record_no }} - {{ r.location || '-' }}</p></td>
+            <td><b>{{ r.patient_abo || '?' }}{{ r.patient_rhesus || '' }}</b></td>
+            <td>{{ r.component }}</td>
+            <td>{{ r.qty_bags }}</td>
+            <td><app-status-badge [status]="r.urgency" [tone]="r.urgency === 'MTP' || r.urgency === 'CITO' ? 'red' : 'slate'" size="sm" /></td>
+            <td>{{ r.compatible_count }} / {{ r.issued_count }}</td>
+            <td><app-status-badge [status]="r.status" size="sm" /></td>
+            <td class="right"><app-button size="sm" variant="ghost" (click)="open(r)">Proses</app-button></td>
+          </tr>
+        } @empty {
+          <tr><td colspan="9" class="empty">Tidak ada permintaan darah</td></tr>
+        }
+      </tbody>
+    </table>
+  </section>
+} @else {
+  <section class="card">
+    <p class="card-title">Rekap stok tersedia</p>
+    <div class="stock">
+      @for (s of stock(); track s.component + s.abo_group + s.rhesus) {
+        <div class="stock-cell" [class.low]="s.available < 3">
+          <p class="grp">{{ s.abo_group }}{{ s.rhesus }}</p>
+          <p class="muted">{{ s.component }}</p>
+          <p><b>{{ s.available }}</b> tersedia</p>
+          <p class="muted">{{ s.reserved }} dicadangkan @if (s.expiring_3d) { - <span class="exp">{{ s.expiring_3d }} ED ≤ 3 hr</span> }</p>
+        </div>
+      } @empty {
+        <p class="empty">Stok kosong</p>
+      }
+    </div>
+  </section>
+  <div class="bar">
+    <div class="f"><app-select-search label="Status kantong" [options]="bagStatuses" [searchable]="false" [formControl]="bagStatusCtl" placeholder="Semua" /></div>
+    <app-button *hasPermission="['lab.update', 'bank_darah.create', 'bank_darah.update']" (click)="openBag()">Terima kantong dari UTD</app-button>
+  </div>
+  <app-data-table [columns]="bagColumns" [data]="bags()" searchPlaceholder="Cari no. kantong..." emptyText="Tidak ada kantong">
+    <ng-template appCell="days_to_expiry" let-row><span [class.exp]="row.days_to_expiry <= 3">{{ row.days_to_expiry }}</span></ng-template>
+    <ng-template appCell="status" let-row><app-status-badge [status]="row.status" size="sm" /></ng-template>
+    <ng-template appRowActions let-row>
+      @if (row.status === 'TERSEDIA' || row.status === 'KEDALUWARSA' || row.status === 'DIKEMBALIKAN') {
+        <app-button *hasPermission="['lab.delete', 'bank_darah.delete']" size="sm" variant="ghost" (click)="discard(row)">Musnahkan</app-button>
+      }
+    </ng-template>
+  </app-data-table>
+}
+
+<app-modal [(open)]="bagOpen" title="Penerimaan kantong darah" size="lg">
+  <form [formGroup]="bagForm" class="form-grid">
+    <app-form-input label="No. kantong" formControlName="bag_no" [required]="true" />
+    <app-select-search label="Komponen" [options]="components" [searchable]="false" [clearable]="false" formControlName="component" />
+    <app-select-search label="Golongan ABO" [options]="abo" [searchable]="false" [clearable]="false" formControlName="abo_group" />
+    <app-select-search label="Rhesus" [options]="rhesus" [searchable]="false" [clearable]="false" formControlName="rhesus" />
+    <app-form-input label="Volume (mL)" type="number" formControlName="volume_ml" [required]="true" />
+    <app-form-input label="Sumber" formControlName="source_name" />
+    <app-form-input label="Tanggal aftap" type="date" formControlName="collected_date" [required]="true" />
+    <app-form-input label="Kedaluwarsa" type="date" formControlName="expiry_date" [required]="true" />
+    <app-form-input label="Lokasi simpan" formControlName="storage_location" />
+    <app-form-input label="Harga satuan" type="number" formControlName="unit_price" />
+    <div class="span-2">
+      <p class="card-title">Skrining IMLTD (kantong reaktif ditolak sistem)</p>
+      <div class="screen">
+        @for (k of screeningKeys; track k) {
+          <app-select-search [label]="k" [options]="nrOptions" [searchable]="false" [clearable]="false" [formControlName]="k" />
+        }
+      </div>
+    </div>
+  </form>
+  <ng-container footer>
+    <app-button variant="secondary" (click)="bagOpen.set(false)">Batal</app-button>
+    <app-button [loading]="saving()" (click)="saveBag()">Simpan ke stok</app-button>
+  </ng-container>
+</app-modal>
+
+<app-modal [(open)]="reqOpen" title="Permintaan darah" size="lg">
+  <form [formGroup]="reqForm" class="form-grid">
+    <div class="span-2"><app-select-search label="Pasien (kunjungan aktif / rawat inap)" [fetcher]="patientFetcher" [minChars]="2" formControlName="registration_id" [required]="true" (selectionChange)="onPatient($event)" /></div>
+    <app-select-search label="Komponen" [options]="components" [searchable]="false" [clearable]="false" formControlName="component" />
+    <app-form-input label="Jumlah kantong" type="number" formControlName="qty_bags" [required]="true" />
+    <app-select-search label="Urgensi" [options]="urgencies" [searchable]="false" [clearable]="false" formControlName="urgency" />
+    <app-form-input label="Hb terakhir (g/dL)" type="number" step="0.1" formControlName="hb_value" />
+    <app-select-search label="Gol. darah pasien (bila belum tercatat)" [options]="abo" [searchable]="false" formControlName="patient_abo" />
+    <app-select-search label="Rhesus pasien" [options]="rhesus" [searchable]="false" formControlName="patient_rhesus" />
+    <div class="span-2"><app-form-input label="Indikasi" formControlName="indication" /></div>
+  </form>
+  <ng-container footer>
+    <app-button variant="secondary" (click)="reqOpen.set(false)">Batal</app-button>
+    <app-button [loading]="saving()" (click)="createRequest()">Ajukan</app-button>
+  </ng-container>
+</app-modal>
+
+<app-modal [(open)]="detailOpen" [title]="'Permintaan ' + (detail()?.request_no ?? '')" [subtitle]="detail()?.patient_name" size="xl">
+  @if (detail(); as d) {
+    <div class="d-head">
+      <div>
+        <p>Pasien <b>{{ d.patient_abo || '?' }}{{ d.patient_rhesus || '' }}</b> - {{ d.component }} x {{ d.qty_bags }} - {{ d.urgency }} - Hb {{ nfmt(d.hb_value) }}</p>
+        <p class="muted">{{ d.location || '-' }} - diminta {{ d.requested_by_name || '-' }} {{ fmt(d.requested_at) }} - {{ d.indication || '' }}</p>
+      </div>
+      <app-status-badge [status]="d.status" />
+    </div>
+
+    <ol class="flow">
+      <li [class.done]="d.crossmatches.length > 0">1. Crossmatch</li>
+      <li [class.done]="d.compatible_count >= d.qty_bags">2. Siap</li>
+      <li [class.done]="d.issued_count > 0">3. Dikeluarkan</li>
+      <li [class.done]="d.transfusions.length > 0">4. Transfusi</li>
+    </ol>
+
+    @if (['DIAJUKAN', 'CROSSMATCH', 'SIAP'].includes(d.status)) {
+      <section class="sec" *hasPermission="['lab.update', 'bank_darah.create', 'bank_darah.update']">
+        <p class="card-title">Uji silang (crossmatch) - kantong kompatibel FEFO</p>
+        @if (compatError()) {
+          <div class="alert alert-warning">{{ compatError() }}</div>
+        } @else {
+          <form [formGroup]="xmForm" class="xm" (ngSubmit)="crossmatch()">
+            <div class="xm-bag"><app-select-search label="Kantong" [options]="bagOptions()" formControlName="blood_bag_id" [required]="true" emptyText="Tidak ada kantong kompatibel tersedia" /></div>
+            <app-select-search label="Mayor" [options]="compatOptions" [searchable]="false" [clearable]="false" formControlName="major_result" />
+            <app-select-search label="Minor" [options]="compatOptions" [searchable]="false" [clearable]="false" formControlName="minor_result" />
+            <app-select-search label="Auto kontrol" [options]="autoOptions" [searchable]="false" formControlName="auto_control" />
+            <div class="end"><app-button type="submit" [loading]="saving()">Simpan hasil</app-button></div>
+          </form>
+        }
+      </section>
+    }
+
+    <section class="sec">
+      <p class="card-title">Hasil crossmatch</p>
+      <table class="tbl">
+        <thead><tr><th></th><th>Kantong</th><th>Gol.</th><th>ED</th><th>Mayor/minor</th><th>Berlaku s.d.</th><th>Status kantong</th><th>Petugas</th></tr></thead>
+        <tbody>
+          @for (c of d.crossmatches; track c.id) {
+            <tr [class.bad]="!c.is_compatible">
+              <td>
+                @if (c.is_compatible && c.bag_status === 'DICADANGKAN') {
+                  <input type="checkbox" [checked]="issueSel().has(c.blood_bag_id)" (change)="toggleIssue(c.blood_bag_id)" [attr.aria-label]="'Pilih ' + c.bag_no" />
+                }
+              </td>
+              <td class="mono">{{ c.bag_no }}</td>
+              <td>{{ c.abo_group }}{{ c.rhesus }} {{ c.component }}</td>
+              <td>{{ fmtDate(c.expiry_date) }}</td>
+              <td>{{ c.major_result }} / {{ c.minor_result }}</td>
+              <td>{{ fmt(c.valid_until) }}</td>
+              <td><app-status-badge [status]="c.bag_status" size="sm" /></td>
+              <td class="muted">{{ c.tested_by_name || '-' }}</td>
+            </tr>
+          } @empty {
+            <tr><td colspan="8" class="empty">Belum ada crossmatch</td></tr>
+          }
+        </tbody>
+      </table>
+      @if (issuable().length) {
+        <div class="actions" *hasPermission="['lab.update', 'bank_darah.create', 'bank_darah.update']">
+          <app-button [loading]="saving()" (click)="issue()">Keluarkan kantong terpilih ({{ issueSel().size }})</app-button>
+        </div>
+      }
+    </section>
+
+    @if (transfusable().length) {
+      <section class="sec">
+        <p class="card-title">Pencatatan transfusi di ruangan</p>
+        <form [formGroup]="txForm" class="form-grid" (ngSubmit)="transfuse()">
+          <app-select-search label="Kantong" [options]="transfusable()" formControlName="blood_bag_id" [required]="true" />
+          <app-form-input label="Mulai" type="datetime-local" formControlName="started_at" [required]="true" />
+          <app-form-input label="Selesai" type="datetime-local" formControlName="ended_at" />
+          <app-form-input label="Volume diberikan (mL)" type="number" formControlName="volume_given_ml" hint="Otomatis masuk balans cairan" />
+          <div class="span-2"><app-form-input label="Reaksi transfusi" formControlName="reaction" placeholder="Tidak ada / demam / urtikaria / ..." /></div>
+          <div class="actions span-2"><app-button type="submit" [loading]="saving()">Catat transfusi</app-button></div>
+        </form>
+      </section>
+    }
+
+    @if (d.transfusions.length) {
+      <section class="sec">
+        <p class="card-title">Riwayat transfusi</p>
+        <table class="tbl">
+          <thead><tr><th>Kantong</th><th>Mulai</th><th>Selesai</th><th>Volume</th><th>Reaksi</th><th>Pemberi</th></tr></thead>
+          <tbody>
+            @for (t of d.transfusions; track t.id) {
+              <tr><td class="mono">{{ t.bag_no }}</td><td>{{ fmt(t.started_at) }}</td><td>{{ fmt(t.ended_at) }}</td><td>{{ t.volume_given_ml ?? '-' }}</td><td>{{ t.reaction || '-' }}</td><td class="muted">{{ t.administered_by_name || '-' }}</td></tr>
+            }
+          </tbody>
+        </table>
+      </section>
+    }
+  }
+  <ng-container footer>
+    <app-button variant="secondary" (click)="detailOpen.set(false)">Tutup</app-button>
+    @if (detail() && ['DIAJUKAN', 'CROSSMATCH', 'SIAP'].includes(detail()!.status)) {
+      <app-button variant="ghost" (click)="cancel()">Batalkan permintaan</app-button>
+    }
+  </ng-container>
+</app-modal>

@@ -1,0 +1,243 @@
+<app-page-header title="Kamar Operasi (IBS)" subtitle="Penjadwalan, WHO Surgical Safety Checklist, laporan operasi & pelacakan implan" [breadcrumbs]="[{ label: 'Penunjang' }, { label: 'Kamar Operasi' }]">
+  <ng-container actions>
+    <app-button *hasPermission="'operasi.create'" (click)="openCreate()">Jadwal operasi baru</app-button>
+  </ng-container>
+</app-page-header>
+
+<app-tabs [tabs]="mainTabs" [(active)]="mainTab" />
+<div class="tabs-wrap"></div>
+
+@if (mainTab() === 'board') {
+  <div class="filters single"><app-form-input label="Tanggal" type="date" [formControl]="dateCtl" /></div>
+  <div class="rooms">
+    @for (r of board(); track r.id) {
+      <section class="room" [class.room-busy]="r.in_use">
+        <div class="room-head">
+          <p class="room-title">{{ r.code }} <span class="muted">{{ r.name }}</span></p>
+          @if (r.in_use) { <span class="chip chip-danger">Sedang dipakai</span> }
+        </div>
+        @for (s of r.schedules; track s.id) {
+          <button type="button" class="sch" (click)="open(s)">
+            <span class="sch-time">{{ fmtTime(s.planned_start) }}–{{ fmtTime(s.planned_end) }}</span>
+            <span class="sch-main">
+              <b>{{ s.patient_name }}</b> <span class="muted">{{ s.medical_record_no }}</span>
+              <span>{{ s.procedure_name }}</span>
+              <span class="muted">{{ s.operator_name || '-' }} - {{ s.urgency }} - SSC {{ s.checklist_done }}/3</span>
+            </span>
+            <app-status-badge [status]="s.status" size="sm" />
+          </button>
+        } @empty {
+          <p class="muted">Kosong</p>
+        }
+        <div *hasPermission="'operasi.create'"><app-button size="sm" variant="ghost" (click)="openCreate(r)">+ Jadwalkan</app-button></div>
+      </section>
+    } @empty {
+      <p class="empty">Belum ada kamar operasi aktif</p>
+    }
+  </div>
+} @else {
+  <section class="card">
+    <div class="search-row">
+      <div class="grow"><app-form-input label="Cari no. seri / lot / nama implan / pabrikan / pasien" [formControl]="implantSearch" /></div>
+      <app-button (click)="searchImplants()">Cari</app-button>
+    </div>
+    <div class="tbl-wrap">
+      <table class="tbl">
+        <thead><tr><th>Pasien</th><th>Implan</th><th>No. seri / lot</th><th>Pabrikan</th><th>Operasi</th><th>Dipasang</th><th>Dilepas</th></tr></thead>
+        <tbody>
+          @for (i of implantResults(); track i.id) {
+            <tr>
+              <td>{{ i.patient_name }}<p class="muted">{{ i.medical_record_no }}</p></td>
+              <td>{{ i.implant_name }} <span class="muted">{{ i.brand || '' }} {{ i.model_no || '' }}</span></td>
+              <td class="mono">{{ i.serial_number }} / {{ i.lot_number || '-' }}</td>
+              <td>{{ i.manufacturer || '-' }}</td>
+              <td>{{ i.schedule_no }}<p class="muted">{{ i.procedure_name }}</p></td>
+              <td>{{ fmt(i.implanted_at) }}</td>
+              <td>{{ i.explanted_at ? fmt(i.explanted_at) : '-' }}</td>
+            </tr>
+          } @empty {
+            <tr><td colspan="7" class="empty">Gunakan pencarian untuk recall implan</td></tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  </section>
+}
+
+<app-modal [(open)]="createOpen" title="Jadwal operasi baru" size="lg" [dismissible]="!saving()">
+  <form [formGroup]="createForm" class="form-grid">
+    <div class="span-2"><app-select-search label="Pasien (registrasi aktif)" [fetcher]="candidates" [minChars]="2" formControlName="registration_id" [required]="true" /></div>
+    <app-select-search label="Kamar operasi" [options]="roomOptions()" formControlName="operating_room_id" [required]="true" />
+    <app-select-search label="Tindakan ICD-9-CM" [fetcher]="lookup.icd9" [minChars]="2" formControlName="icd9cm_id" />
+    <div class="span-2"><app-form-input label="Nama tindakan" formControlName="procedure_name" [required]="true" /></div>
+    <app-select-search label="Kelas operasi" [options]="classes" [searchable]="false" [clearable]="false" formControlName="surgery_class" />
+    <app-select-search label="Urgensi" [options]="urgencies" [searchable]="false" [clearable]="false" formControlName="urgency" />
+    <app-form-input label="Rencana mulai" type="datetime-local" formControlName="planned_start" [required]="true" />
+    <app-form-input label="Rencana selesai" type="datetime-local" formControlName="planned_end" [required]="true" />
+    <app-select-search label="Operator (DPJP bedah)" [fetcher]="surgeons" formControlName="operator_id" [required]="true" />
+    <app-select-search label="Dokter anestesi" [fetcher]="anesthesiologists" formControlName="anesthesiologist_id" />
+    <div class="span-2"><app-form-input label="Diagnosis pra-bedah" formControlName="pre_diagnosis" /></div>
+  </form>
+  <p class="muted note">Sistem menolak jadwal yang bentrok dengan kamar/operator/anestesi lain dan operator dengan STR/SIP tidak berlaku.</p>
+  <ng-container footer>
+    <app-button variant="secondary" (click)="createOpen.set(false)">Batal</app-button>
+    <app-button [loading]="saving()" (click)="create()">Simpan jadwal</app-button>
+  </ng-container>
+</app-modal>
+
+<app-modal [(open)]="detailOpen" [title]="(detail()?.schedule_no ?? '') + ' - ' + (detail()?.procedure_name ?? '')" [subtitle]="detail()?.patient_name + ' - ' + detail()?.room_code" size="xl">
+  @if (detail(); as d) {
+    <div class="d-head">
+      <div>
+        <p>{{ fmt(d.planned_start) }} – {{ fmtTime(d.planned_end) }} - {{ d.surgery_class }} - {{ d.urgency }}</p>
+        <p class="muted">Operator {{ d.operator_name || '-' }} - Anestesi {{ d.anesthesiologist_name || '-' }}</p>
+        @if (d.allergy_summary) { <p class="chip chip-danger">Alergi: {{ d.allergy_summary }}</p> }
+        @if (d.postpone_reason) { <p class="muted">Alasan tunda/batal: {{ d.postpone_reason }}</p> }
+      </div>
+      <div class="d-status">
+        <app-status-badge [status]="d.status" />
+        <div class="btns" *hasPermission="'operasi.update'">
+          @for (s of d.next_statuses; track s) {
+            <app-button size="sm" [variant]="s === 'BATAL' || s === 'DITUNDA' ? 'ghost' : 'secondary'" [loading]="saving()" (click)="changeStatus(s)">{{ statusLabel[s] ?? s }}</app-button>
+          }
+        </div>
+      </div>
+    </div>
+
+    <div class="tabs-wrap"><app-tabs [tabs]="detailTabs()" [(active)]="detailTab" /></div>
+
+    @switch (detailTab()) {
+      @case ('checklist') {
+        <p class="muted note">Urutan wajib: Sign In (TERJADWAL/PRA_OP) → Time Out (PRA_OP) → Sign Out (BERLANGSUNG). Operasi tidak dapat dimulai sebelum Sign In & Time Out lengkap.</p>
+        <div class="phases">
+          @for (c of d.checklists; track c.phase) {
+            <section class="phase" [class.phase-done]="c.is_complete">
+              <p class="phase-title">{{ phaseTitle(c.phase) }} @if (c.is_complete) { <span class="chip">Lengkap</span> }</p>
+              <p class="muted">{{ phaseDesc(c.phase) }}</p>
+              @if (phaseForms()[c.phase]; as f) {
+                <form [formGroup]="f" class="items">
+                  @for (it of c.items; track it.key) {
+                    <div class="item">
+                      <span>{{ it.label }}</span>
+                      <div class="ans"><app-select-search [options]="optionsFor(c.phase, it.key)" [searchable]="false" [formControlName]="it.key" placeholder="-" /></div>
+                    </div>
+                  }
+                </form>
+              }
+              @if (c.is_complete) {
+                <p class="muted">Dikunci {{ c.completed_by_name || '-' }} - {{ fmt(c.completed_at) }}</p>
+              } @else {
+                <div class="actions" *hasPermission="'operasi.update'">
+                  <app-button size="sm" variant="secondary" [loading]="saving()" (click)="saveChecklist(c.phase, false)">Simpan</app-button>
+                  <app-button size="sm" [loading]="saving()" (click)="saveChecklist(c.phase, true)">Lengkap & kunci</app-button>
+                </div>
+              }
+            </section>
+          }
+        </div>
+      }
+      @case ('team') {
+        <table class="tbl">
+          <thead><tr><th>Peran</th><th>Nama</th><th>Profesi</th><th></th></tr></thead>
+          <tbody>
+            @for (t of d.team; track t.id) {
+              <tr>
+                <td>{{ t.role_type.replace('_', ' ') }}</td>
+                <td>{{ t.full_name }}</td>
+                <td class="muted">{{ t.profession.replace('_', ' ') }}</td>
+                <td class="right">
+                  @if (t.role_type !== 'OPERATOR' && t.role_type !== 'ANESTESI') {
+                    <app-button *hasPermission="'operasi.update'" size="sm" variant="ghost" (click)="removeTeam(t.id)">Hapus</app-button>
+                  }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+        <form *hasPermission="'operasi.update'" [formGroup]="teamForm" class="form-grid team-form" (ngSubmit)="addTeam()">
+          <app-select-search label="Pegawai" [fetcher]="clinicalStaff" formControlName="employee_id" [required]="true" />
+          <app-select-search label="Peran" [options]="roles" [searchable]="false" [clearable]="false" formControlName="role_type" />
+          <div class="actions span-2"><app-button type="submit" variant="secondary" [loading]="saving()">Tambah anggota</app-button></div>
+        </form>
+      }
+      @case ('report') {
+        @if (d.status === 'TERJADWAL' || d.status === 'PRA_OP' || d.status === 'DITUNDA') {
+          <div class="alert alert-info">Laporan operasi dapat diisi setelah operasi dimulai.</div>
+        } @else {
+          @if (d.report?.signature_hash) {
+            <div class="alert alert-info">FINAL - ditandatangani {{ d.report?.signed_by_name }} {{ fmt(d.report?.signed_at) }} - TTE {{ d.report?.signature_hash?.slice(0, 16) }}...</div>
+          }
+          <form [formGroup]="reportForm" class="form-grid">
+            <app-form-input label="Diagnosis pasca bedah" formControlName="post_diagnosis" />
+            <app-form-input label="Prosedur yang dilakukan" formControlName="procedure_performed" [required]="true" />
+            <app-form-input label="Temuan operasi" type="textarea" [rows]="3" formControlName="findings" />
+            <app-form-input label="Teknik / jalannya operasi" type="textarea" [rows]="3" formControlName="technique" />
+            <app-form-input label="Perdarahan (mL)" type="number" formControlName="blood_loss_ml" />
+            <app-form-input label="Durasi (menit)" type="number" formControlName="duration_minutes" hint="Kosong = dihitung dari waktu mulai/selesai" />
+            <app-checkbox label="Spesimen dikirim (PA)" formControlName="specimen_sent" />
+            <app-form-input label="Keterangan spesimen" formControlName="specimen_description" />
+            <app-form-input label="Komplikasi" type="textarea" [rows]="2" formControlName="complications" />
+            <app-form-input label="Instruksi pasca bedah" type="textarea" [rows]="2" formControlName="post_op_orders" />
+          </form>
+          @if (d.report?.status !== 'FINAL') {
+            <div class="actions" *hasPermission="'operasi.update'">
+              <app-button variant="secondary" [loading]="saving()" (click)="saveReport()">Simpan draf</app-button>
+              @if (d.report) {
+                <app-button *hasPermission="'operasi.approve'" [loading]="saving()" (click)="signReport()">Tanda tangan operator</app-button>
+              }
+            </div>
+          }
+        }
+      }
+      @case ('implant') {
+        <table class="tbl">
+          <thead><tr><th>Implan</th><th>No. seri</th><th>Lot</th><th>Ukuran</th><th>Lokasi</th><th>Harga</th><th>Status</th><th></th></tr></thead>
+          <tbody>
+            @for (i of d.implants; track i.id) {
+              <tr>
+                <td>{{ i.implant_name }} <span class="muted">{{ i.manufacturer || '' }} {{ i.is_consignment ? '(konsinyasi)' : '' }}</span></td>
+                <td class="mono">{{ i.serial_number }}</td>
+                <td>{{ i.lot_number || '-' }}</td>
+                <td>{{ i.size_spec || '-' }}</td>
+                <td>{{ i.body_site || '-' }}</td>
+                <td>{{ nfmt(i.unit_price, 0) }}</td>
+                <td>{{ i.explanted_at ? 'Dilepas ' + fmt(i.explanted_at) : 'Terpasang' }}</td>
+                <td class="right">
+                  @if (!i.explanted_at) { <app-button *hasPermission="'operasi.update'" size="sm" variant="ghost" (click)="explant(i)">Lepas</app-button> }
+                  <app-button *hasPermission="'operasi.delete'" size="sm" variant="ghost" (click)="deleteImplant(i)">Hapus</app-button>
+                </td>
+              </tr>
+            } @empty {
+              <tr><td colspan="8" class="empty">Belum ada implan</td></tr>
+            }
+          </tbody>
+        </table>
+        @if (d.status === 'BERLANGSUNG' || d.status === 'RECOVERY' || d.status === 'SELESAI') {
+          <form *hasPermission="'operasi.update'" [formGroup]="implantForm" class="form-grid team-form" (ngSubmit)="addImplant()">
+            <app-form-input label="Nama implan" formControlName="implant_name" [required]="true" />
+            <app-form-input label="No. seri" formControlName="serial_number" [required]="true" />
+            <app-form-input label="Pabrikan" formControlName="manufacturer" />
+            <app-form-input label="Merek / model" formControlName="brand" />
+            <app-form-input label="No. model" formControlName="model_no" />
+            <app-form-input label="No. lot" formControlName="lot_number" />
+            <app-form-input label="Ukuran" formControlName="size_spec" />
+            <app-form-input label="Kedaluwarsa" type="date" formControlName="expiry_date" />
+            <app-form-input label="Lokasi tubuh" formControlName="body_site" />
+            <app-form-input label="Harga satuan" type="number" formControlName="unit_price" />
+            <app-checkbox label="Konsinyasi vendor" formControlName="is_consignment" />
+            <div class="actions"><app-button type="submit" [loading]="saving()">Catat implan</app-button></div>
+          </form>
+        }
+      }
+    }
+  }
+  <ng-container footer><app-button variant="secondary" (click)="detailOpen.set(false)">Tutup</app-button></ng-container>
+</app-modal>
+
+<app-modal [(open)]="reasonOpen" [title]="(pendingStatus() === 'BATAL' ? 'Batalkan' : 'Tunda') + ' operasi'" size="sm">
+  <app-form-input label="Alasan" type="textarea" [rows]="3" [formControl]="reasonCtl" [required]="true" />
+  <ng-container footer>
+    <app-button variant="secondary" (click)="reasonOpen.set(false)">Batal</app-button>
+    <app-button variant="danger" (click)="confirmReason()">Simpan</app-button>
+  </ng-container>
+</app-modal>

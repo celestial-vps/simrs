@@ -1,0 +1,206 @@
+/* Gaya bersama halaman fitur (dipakai via styleUrls bersama CSS halaman). */
+.filters {
+  display: grid;
+  grid-template-columns: repeat(1, minmax(0, 1fr));
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+  max-width: 40rem;
+}
+
+@media (min-width: 768px) {
+  .filters {
+    grid-template-columns: 12rem 1fr;
+  }
+}
+
+.ws-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 0.75rem;
+}
+
+.ws-actions {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.ws-grid {
+  display: grid;
+  grid-template-columns: repeat(1, minmax(0, 1fr));
+  gap: 1rem;
+  margin-top: 1rem;
+}
+
+.card {
+  border: 1px solid #e2e8f0;
+  border-radius: 0.75rem;
+  background: #fff;
+  padding: 1rem;
+}
+
+.card-title {
+  margin-bottom: 0.75rem;
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: #0f172a;
+}
+
+.mono {
+  font-family: ui-monospace, monospace;
+  font-weight: 600;
+}
+
+.cell-patient {
+  min-width: 0;
+  line-height: 1.2;
+}
+
+.sub {
+  font-size: 0.72rem;
+  color: #64748b;
+}
+
+.allergy {
+  margin-left: 0.25rem;
+  border-radius: 0.25rem;
+  background: #fee2e2;
+  padding: 0 0.3rem;
+  font-size: 0.68rem;
+  color: #b91c1c;
+}
+
+.tabs-wrap {
+  margin: 1rem 0 0.75rem;
+}
+
+.kpis {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+}
+
+@media (min-width: 1024px) {
+  .kpis {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.split {
+  display: grid;
+  grid-template-columns: repeat(1, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+@media (min-width: 1280px) {
+  .split {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+  }
+}
+
+.form-grid {
+  display: grid;
+  grid-template-columns: repeat(1, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+@media (min-width: 768px) {
+  .form-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .span-2 {
+    grid-column: span 2 / span 2;
+  }
+}
+
+.tbl {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.8rem;
+}
+
+.tbl th {
+  background: #f8fafc;
+  padding: 0.45rem 0.5rem;
+  text-align: left;
+  font-weight: 600;
+  color: #475569;
+  white-space: nowrap;
+}
+
+.tbl td {
+  border-top: 1px solid #f1f5f9;
+  padding: 0.45rem 0.5rem;
+  vertical-align: top;
+}
+
+.tbl-wrap {
+  overflow-x: auto;
+}
+
+.muted {
+  font-size: 0.75rem;
+  color: #64748b;
+}
+
+.empty {
+  padding: 1rem;
+  text-align: center;
+  font-size: 0.85rem;
+  color: #64748b;
+}
+
+.right {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+
+.alert {
+  margin-bottom: 0.75rem;
+  border-radius: 0.5rem;
+  padding: 0.5rem 0.75rem;
+  font-size: 0.8rem;
+}
+
+.alert-danger {
+  background: #fef2f2;
+  color: #b91c1c;
+}
+
+.alert-warning {
+  background: #fffbeb;
+  color: #92400e;
+}
+
+.alert-info {
+  background: #f0fdfa;
+  color: #115e59;
+}
+
+.chip {
+  display: inline-block;
+  border-radius: 9999px;
+  background: #f1f5f9;
+  padding: 0.05rem 0.5rem;
+  font-size: 0.72rem;
+  color: #334155;
+}
+
+.chip-danger {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+.pre {
+  white-space: pre-line;
+}

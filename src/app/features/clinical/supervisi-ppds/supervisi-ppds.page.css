@@ -1,0 +1,19 @@
+.doc {
+  margin-bottom: 0.75rem;
+  border: 1px solid #e2e8f0;
+  border-left: 4px solid #f59e0b;
+  border-radius: 0.5rem;
+  background: #fffbeb;
+  padding: 0.6rem 0.8rem;
+  font-size: 0.85rem;
+}
+
+.doc-title {
+  margin-bottom: 0.3rem;
+  font-weight: 600;
+}
+
+.rx-items {
+  margin-left: 1rem;
+  list-style: disc;
+}

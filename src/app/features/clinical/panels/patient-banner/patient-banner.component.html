@@ -1,0 +1,61 @@
+@let c = ctx();
+<div class="banner">
+  <div class="banner-id">
+    <p class="banner-name">
+      {{ c.registration.patient_name }}
+      @if (c.registration.triage_color) {
+        <app-status-badge [status]="c.registration.triage_color" size="sm" />
+      }
+    </p>
+    <p class="banner-meta">
+      {{ c.registration.medical_record_no }} - {{ c.registration.gender === 'L' ? 'Laki-laki' : 'Perempuan' }} - {{ c.age }} ({{ fmtDate(c.registration.birth_date) }})
+      - Gol. darah {{ c.blood_type || '-' }} - {{ c.registration.payer_name }}
+    </p>
+    <p class="banner-meta">
+      {{ c.registration.registration_no }} - {{ c.registration.ward_name ? c.registration.ward_name + ' / ' + c.registration.bed_code : (c.registration.polyclinic_name || c.registration.visit_type) }}
+      - DPJP {{ c.registration.doctor_name || '-' }}
+    </p>
+  </div>
+  <div class="banner-side">
+    <app-status-badge [status]="c.registration.status" />
+    <p class="banner-staff">
+      Login: {{ c.staff.name }}
+      @if (c.staff.is_trainee) {
+        <span class="trainee">PPDS/Koas - wajib verifikasi DPJP</span>
+      }
+    </p>
+  </div>
+</div>
+
+<div class="allergy-bar" [class.allergy-alert]="c.allergies.length">
+  <span class="allergy-title">Alergi:</span>
+  @for (a of c.allergies; track a.id) {
+    <span class="allergy-chip">
+      {{ a.allergen_name }}{{ a.severity ? ' (' + a.severity.toLowerCase() + ')' : '' }}
+      @if (editable()) {
+        <button type="button" class="chip-x" [attr.aria-label]="'Hapus ' + a.allergen_name" (click)="remove(a)">x</button>
+      }
+    </span>
+  } @empty {
+    <span class="allergy-none">Tidak ada alergi tercatat</span>
+  }
+  @if (editable()) {
+    <app-button size="sm" variant="ghost" (click)="openAdd()">+ Alergi</app-button>
+  }
+</div>
+
+<app-modal [(open)]="open" title="Tambah Alergi" size="md">
+  <form [formGroup]="form" class="form-grid">
+    <app-select-search label="Jenis" [options]="typeOptions" [searchable]="false" [clearable]="false" formControlName="allergen_type" [required]="true" />
+    @if (form.controls.allergen_type.value === 'OBAT') {
+      <app-select-search label="Obat (untuk pengecekan CDSS)" [fetcher]="lookup.drugs" [minChars]="2" formControlName="drug_id" (selectionChange)="onDrug($event?.label ?? null)" />
+    }
+    <app-form-input label="Nama alergen" formControlName="allergen_name" [required]="true" />
+    <app-form-input label="Reaksi" formControlName="reaction" />
+    <app-select-search label="Tingkat keparahan" [options]="severityOptions" [searchable]="false" formControlName="severity" />
+  </form>
+  <ng-container footer>
+    <app-button variant="secondary" (click)="open.set(false)">Batal</app-button>
+    <app-button [loading]="saving()" (click)="save()">Simpan</app-button>
+  </ng-container>
+</app-modal>

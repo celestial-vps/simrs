@@ -1,0 +1,230 @@
+<app-page-header title="Laboratorium & Bank Darah" subtitle="LIS: spesimen, hasil, nilai kritis, validasi, mikrobiologi, PA, dan BDRS" [breadcrumbs]="[{ label: 'Penunjang' }, { label: 'Laboratorium' }]" />
+
+<div class="no-print">
+  <app-tabs [tabs]="mainTabs" [(active)]="mainTab" />
+  <div class="tabs-wrap"></div>
+</div>
+
+@if (mainTab() === 'blood') {
+  <app-blood-bank />
+} @else {
+  <div class="lab-bar no-print">
+    <div class="f"><app-select-search label="Status" [options]="statusOptions" [searchable]="false" [formControl]="statusCtl" placeholder="Semua status" /></div>
+    <div class="f"><app-form-input label="Tanggal order" type="date" [formControl]="dateCtl" /></div>
+    <div class="f-check"><app-checkbox label="Hanya yang belum divalidasi" [formControl]="activeCtl" variant="switch" /></div>
+    <form class="scan" *hasPermission="['lab.create', 'lab.update']" (submit)="$event.preventDefault(); receive()">
+      <app-form-input label="Terima spesimen (scan barcode)" [formControl]="barcodeCtl" placeholder="LAB-YYYYMMDD-00001-01" />
+      <app-button type="submit" variant="secondary" [loading]="saving()">Terima</app-button>
+    </form>
+  </div>
+
+  <div class="no-print">
+    <app-data-table [columns]="columns" [data]="orders()" [rowClickable]="true" (rowClick)="open($event)" searchPlaceholder="Cari no. order / pasien..." emptyText="Tidak ada order">
+      <ng-template appCell="patient_name" let-row>
+        <div class="cell-patient">
+          <p>{{ row.patient_name }}</p>
+          <p class="sub">{{ row.medical_record_no }} - {{ row.location || row.visit_type }}</p>
+        </div>
+      </ng-template>
+      <ng-template appCell="test_names" let-row>
+        {{ row.test_names }} @if (row.critical_count) { <span class="chip chip-danger">{{ row.critical_count }} kritis</span> }
+      </ng-template>
+      <ng-template appCell="priority" let-row><app-status-badge [status]="row.priority" [tone]="row.priority === 'CITO' ? 'red' : row.priority === 'URGENT' ? 'amber' : 'slate'" size="sm" /></ng-template>
+      <ng-template appCell="status" let-row><app-status-badge [status]="row.status" size="sm" /></ng-template>
+      <ng-template appRowActions let-row><app-button size="sm" variant="ghost" (click)="open(row)">Proses</app-button></ng-template>
+    </app-data-table>
+  </div>
+}
+
+<app-modal [(open)]="detailOpen" [title]="'Order ' + (detail()?.order_no ?? '')" [subtitle]="detail()?.patient_name + ' - ' + detail()?.medical_record_no" size="xl">
+  @if (detail(); as d) {
+    <div class="d-head">
+      <div>
+        <p>{{ d.gender === 'L' ? 'Laki-laki' : 'Perempuan' }} - {{ ageOf(d.birth_date) }} - {{ d.location || d.visit_type }} - {{ d.priority }}{{ d.fasting ? ' - puasa' : '' }}</p>
+        <p class="muted">Pemesan {{ d.ordered_by_name || '-' }} - {{ fmt(d.ordered_at) }} - TAT {{ d.tat_minutes ?? '-' }} mnt</p>
+        @if (d.clinical_info) { <p class="pre muted">{{ d.clinical_info }}</p> }
+      </div>
+      <app-status-badge [status]="d.status" />
+    </div>
+
+    <section class="sec">
+      <div class="sec-head">
+        <p class="card-title">Spesimen</p>
+        <div class="btns" *hasPermission="['lab.create', 'lab.update']">
+          @if (d.status === 'DIORDER' || d.status === 'SPESIMEN_DIAMBIL') {
+            <app-button size="sm" [loading]="saving()" (click)="collect()">Ambil spesimen & cetak label</app-button>
+          }
+          @if (d.specimens.length) {
+            <app-button size="sm" variant="secondary" (click)="printLabels(d.specimens)">Cetak ulang label</app-button>
+          }
+        </div>
+      </div>
+      <table class="tbl">
+        <thead><tr><th>Barcode</th><th>Jenis / wadah</th><th>Diambil</th><th>Diterima</th><th>Status</th><th></th></tr></thead>
+        <tbody>
+          @for (s of d.specimens; track s.id) {
+            <tr>
+              <td class="mono">{{ s.specimen_barcode }}</td>
+              <td>{{ s.specimen_type }} <span class="muted">{{ s.container_type || '' }}</span></td>
+              <td>{{ fmt(s.collected_at) }} <span class="muted">{{ s.collected_by_name || '' }}</span></td>
+              <td>{{ fmt(s.received_at) }} <span class="muted">{{ s.received_by_name || '' }}</span></td>
+              <td><app-status-badge [status]="s.status" size="sm" />@if (s.rejection_reason) { <span class="muted"> {{ s.rejection_reason }}</span> }</td>
+              <td class="right" *hasPermission="['lab.create', 'lab.update']">
+                @if (s.status === 'DIAMBIL') { <app-button size="sm" variant="ghost" (click)="receiveSpecimen(s)">Terima</app-button> }
+                @if (s.status === 'DIAMBIL' || s.status === 'DITERIMA') { <app-button size="sm" variant="ghost" (click)="openReject(s)">Tolak</app-button> }
+              </td>
+            </tr>
+          } @empty {
+            <tr><td colspan="6" class="empty">Spesimen belum diambil</td></tr>
+          }
+        </tbody>
+      </table>
+    </section>
+
+    @if (hasCritical()) {
+      <div class="alert alert-danger">Ada nilai kritis yang belum dilaporkan. Laporkan ke DPJP/perawat ruangan (read-back) sebelum validasi.</div>
+    }
+
+    <form [formGroup]="resultForm()">
+      @for (it of d.items; track it.id) {
+        <section class="sec">
+          <div class="sec-head">
+            <p class="card-title">{{ it.test_name }} <span class="muted">{{ it.discipline.replace('_', ' ') }}</span></p>
+            <app-status-badge [status]="it.status" size="sm" />
+          </div>
+          @switch (it.kind) {
+            @case ('PARAMETER') {
+              <table class="tbl">
+                <thead><tr><th>Parameter</th><th class="w-input">Hasil</th><th>Satuan</th><th>Flag</th><th>Rujukan</th><th>Sebelumnya</th><th></th></tr></thead>
+                <tbody>
+                  @for (r of it.results; track r.parameter_id) {
+                    <tr>
+                      <td>{{ r.parameter_name }}</td>
+                      <td>
+                        @if (r.result_type === 'PILIHAN') {
+                          <app-select-search [options]="optionList(r.options)" [searchable]="false" [formControlName]="key(it, r.parameter_id)" placeholder="-" />
+                        } @else {
+                          <app-form-input [placeholder]="r.result_type === 'NUMERIK' ? 'angka, mis. 12,5' : ''" [formControlName]="key(it, r.parameter_id)" [readonly]="!canEnter() || it.status === 'DIVALIDASI'" />
+                        }
+                      </td>
+                      <td class="muted">{{ r.unit || '' }}</td>
+                      <td [class]="flagClass[r.flag ?? ''] ?? ''">{{ r.flag || '' }}</td>
+                      <td class="muted">{{ r.reference_text || '-' }}</td>
+                      <td class="muted">{{ r.previous_value || '-' }}</td>
+                      <td class="right">
+                        @if (r.is_critical) {
+                          @if (r.critical_notified_at) {
+                            <span class="muted">dilaporkan {{ fmt(r.critical_notified_at) }}</span>
+                          } @else {
+                            <app-button *hasPermission="['lab.create', 'lab.update']" size="sm" variant="danger" (click)="notify(r.id)">Lapor kritis</app-button>
+                          }
+                        }
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            }
+            @case ('KULTUR') {
+              @if (it.culture; as c) {
+                <p>{{ c.growth_status?.replace('_', ' ') }} - {{ c.organism || 'tanpa organisme' }} {{ c.colony_count || '' }} @if (c.is_mdro) { <span class="chip chip-danger">MDRO</span> }</p>
+                <p class="muted">@for (s of c.sensitivities; track s.antibiotic) { {{ s.antibiotic }} ({{ s.interpretation }}) ; }</p>
+              } @else {
+                <p class="muted">Belum ada hasil kultur</p>
+              }
+              @if (canEnter() && it.status !== 'DIVALIDASI') {
+                <app-button *hasPermission="['lab.create', 'lab.update']" size="sm" variant="secondary" (click)="openCulture(it)">Input kultur & kepekaan</app-button>
+              }
+            }
+            @case ('PA') {
+              @if (it.pathology; as p) {
+                <p class="pre"><b>Kesimpulan:</b> {{ p.conclusion || '-' }}</p>
+                <p class="muted">{{ p.status }} - {{ p.pathologist_name || '-' }} {{ p.signed_at ? fmt(p.signed_at) : '' }}</p>
+              } @else {
+                <p class="muted">Laporan PA belum dibuat</p>
+              }
+              @if (canEnter() && it.status !== 'DIVALIDASI') {
+                <app-button *hasPermission="['lab.create', 'lab.update']" size="sm" variant="secondary" (click)="openPa(it)">Laporan PA</app-button>
+              }
+            }
+          }
+        </section>
+      }
+    </form>
+  }
+  <ng-container footer>
+    <app-button variant="secondary" (click)="detailOpen.set(false)">Tutup</app-button>
+    @if (canEnter()) {
+      <app-button *hasPermission="['lab.create', 'lab.update']" variant="secondary" [loading]="saving()" (click)="saveResults()">Simpan hasil</app-button>
+    }
+    @if (detail()?.status === 'HASIL_TERSEDIA') {
+      <app-button *hasPermission="'lab.approve'" [loading]="saving()" [disabled]="hasCritical()" (click)="validate()">Validasi</app-button>
+    }
+  </ng-container>
+</app-modal>
+
+<app-modal [(open)]="cultureOpen" title="Hasil kultur & uji kepekaan" [subtitle]="cultureItem()?.test_name" size="lg">
+  <form [formGroup]="cultureForm" class="form-grid">
+    <app-form-input label="Sumber spesimen" formControlName="specimen_source" />
+    <app-select-search label="Status pertumbuhan" [options]="growthStatuses" [searchable]="false" [clearable]="false" formControlName="growth_status" />
+    <app-form-input label="Pewarnaan Gram" formControlName="gram_stain" />
+    <app-form-input label="Jumlah koloni" formControlName="colony_count" />
+    @if (cultureForm.controls.growth_status.value === 'TUMBUH') {
+      <app-form-input label="Organisme" formControlName="organism" [required]="true" />
+      <app-checkbox label="MDRO (multidrug resistant)" formControlName="is_mdro" />
+      <div class="span-2" formArrayName="sensitivities">
+        <p class="card-title">Uji kepekaan antibiotik</p>
+        @for (g of sensitivities.controls; track $index; let i = $index) {
+          <div class="sens" [formGroupName]="i">
+            <app-form-input label="Antibiotik" formControlName="antibiotic" />
+            <app-form-input label="MIC" formControlName="mic_value" />
+            <app-form-input label="Zona (mm)" type="number" formControlName="zone_mm" />
+            <app-select-search label="S/I/R" [options]="sirOptions" [searchable]="false" [clearable]="false" formControlName="interpretation" />
+            <div class="end"><app-button size="sm" variant="ghost" (click)="removeSens(i)">Hapus</app-button></div>
+          </div>
+        }
+        <app-button size="sm" variant="secondary" (click)="addSens()">+ Antibiotik</app-button>
+      </div>
+    }
+  </form>
+  <ng-container footer>
+    <app-button variant="secondary" (click)="cultureOpen.set(false)">Batal</app-button>
+    <app-button [loading]="saving()" (click)="saveCulture()">Simpan</app-button>
+  </ng-container>
+</app-modal>
+
+<app-modal [(open)]="paOpen" title="Laporan patologi anatomi" [subtitle]="paItem()?.test_name" size="lg">
+  <form [formGroup]="paForm" class="form-grid">
+    <div class="span-2"><app-form-input label="Lokasi spesimen" formControlName="specimen_site" /></div>
+    <div class="span-2"><app-form-input label="Makroskopis" type="textarea" [rows]="3" formControlName="macroscopic" /></div>
+    <div class="span-2"><app-form-input label="Mikroskopis" type="textarea" [rows]="3" formControlName="microscopic" /></div>
+    <div class="span-2"><app-form-input label="Kesimpulan" type="textarea" [rows]="2" formControlName="conclusion" /></div>
+  </form>
+  <ng-container footer>
+    <app-button variant="secondary" (click)="paOpen.set(false)">Tutup</app-button>
+    @if (paItem()?.pathology?.status !== 'FINAL') {
+      <app-button variant="secondary" [loading]="saving()" (click)="savePa(false)">Simpan draf</app-button>
+      <app-button *hasPermission="'lab.approve'" [loading]="saving()" (click)="savePa(true)">Simpan & tanda tangan Sp.PA</app-button>
+    }
+  </ng-container>
+</app-modal>
+
+<app-modal [(open)]="rejectOpen" title="Tolak spesimen" [subtitle]="rejectTarget()?.specimen_barcode" size="sm">
+  <app-select-search label="Alasan" [options]="rejectReasons" [formControl]="rejectCtl" />
+  <ng-container footer>
+    <app-button variant="secondary" (click)="rejectOpen.set(false)">Batal</app-button>
+    <app-button variant="danger" (click)="reject()">Tolak</app-button>
+  </ng-container>
+</app-modal>
+
+@if (printSpecimens().length && detail(); as d) {
+  <div class="print-area labels">
+    @for (s of printSpecimens(); track s.id) {
+      <div class="label">
+        <p class="label-name">{{ d.patient_name }}</p>
+        <p class="label-meta">{{ d.medical_record_no }} - {{ s.specimen_type }}</p>
+        <app-barcode [value]="s.specimen_barcode" [height]="34" [moduleWidth]="1.2" />
+      </div>
+    }
+  </div>
+}

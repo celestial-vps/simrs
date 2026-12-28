@@ -1,0 +1,13 @@
+.grow {
+  min-width: 0;
+}
+
+.cito {
+  margin-left: 0.35rem;
+  border-radius: 0.25rem;
+  background: #fee2e2;
+  padding: 0 0.3rem;
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: #b91c1c;
+}

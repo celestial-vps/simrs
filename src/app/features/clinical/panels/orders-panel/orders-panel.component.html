@@ -1,0 +1,181 @@
+<section class="block">
+  <p class="block-title">Order Laboratorium</p>
+  @if (!readonly()) {
+    <div class="lab-picker">
+      <input class="search" type="search" placeholder="Cari pemeriksaan..." [value]="testSearch()" (input)="testSearch.set($any($event.target).value)" aria-label="Cari pemeriksaan" />
+      <div class="test-groups">
+        @for (g of groupedTests(); track g.name) {
+          <div class="test-group">
+            <p class="group-name">{{ g.name }}</p>
+            @for (t of g.list; track t.id) {
+              <label class="test-item" [class.test-on]="isSelected(t.id)">
+                <input type="checkbox" [checked]="isSelected(t.id)" (change)="toggleTest(t.id)" />
+                <span>{{ t.name }}</span>
+                <span class="muted">{{ t.specimen_type }}</span>
+              </label>
+            }
+          </div>
+        } @empty {
+          <p class="muted">Pemeriksaan tidak ditemukan</p>
+        }
+      </div>
+      <form [formGroup]="labForm" class="row-form" (ngSubmit)="orderLab()">
+        <app-form-input label="Informasi klinis" formControlName="clinical_info" />
+        <app-select-search label="Prioritas" [options]="priorityOptions" [searchable]="false" [clearable]="false" formControlName="priority" />
+        <div class="btn-cell"><app-checkbox label="Pasien puasa" formControlName="fasting" /></div>
+        <div class="btn-cell"><app-button type="submit" [loading]="savingLab()">Kirim order ({{ selectedTests().size }})</app-button></div>
+      </form>
+    </div>
+  }
+  <div class="tbl-wrap">
+    <table class="tbl">
+      <thead><tr><th>No. order</th><th>Pemeriksaan</th><th>Prioritas</th><th>Waktu</th><th>Status</th><th></th></tr></thead>
+      <tbody>
+        @for (o of labOrders(); track o.id) {
+          <tr>
+            <td class="mono">{{ o.order_no }}</td>
+            <td>{{ o.test_names }}@if (o.critical_count) { <span class="chip chip-danger">{{ o.critical_count }} kritis</span> }</td>
+            <td>{{ o.priority }}</td>
+            <td>{{ fmt(o.ordered_at) }}</td>
+            <td><app-status-badge [status]="o.status" size="sm" /></td>
+            <td class="right">
+              <app-button size="sm" variant="ghost" (click)="openLab(o)">Hasil</app-button>
+              @if (!readonly() && (o.status === 'DIORDER' || o.status === 'SPESIMEN_DIAMBIL')) {
+                <app-button size="sm" variant="ghost" (click)="cancelLab(o)">Batal</app-button>
+              }
+            </td>
+          </tr>
+        } @empty {
+          <tr><td colspan="6" class="empty">Belum ada order laboratorium</td></tr>
+        }
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="block">
+  <p class="block-title">Order Radiologi</p>
+  @if (!readonly()) {
+    <form [formGroup]="radForm" class="form-grid" (ngSubmit)="orderRad()">
+      <app-select-search label="Pemeriksaan" [options]="examOptions()" formControlName="exam_id" [required]="true" (selectionChange)="onExam($event)" />
+      <app-select-search label="Prioritas" [options]="priorityOptions" [searchable]="false" [clearable]="false" formControlName="priority" />
+      <div class="span-2"><app-form-input label="Informasi klinis / indikasi" type="textarea" [rows]="2" formControlName="clinical_info" [required]="true" /></div>
+      @if (needsPregnancy()) {
+        <app-select-search label="Status kehamilan (radiasi pengion)" [options]="pregnancyOptions" [searchable]="false" formControlName="pregnancy_status" [required]="true" />
+      }
+      @if (needsCreatinine()) {
+        <app-form-input label="Kreatinin (mg/dL) - pemeriksaan kontras" type="number" step="0.01" formControlName="creatinine_value" [required]="true" />
+      }
+      @if (needsPregnancy() || needsCreatinine()) {
+        <div class="span-2"><app-form-input label="Justifikasi klinis (wajib bila hamil / kreatinin > 1,5)" formControlName="justification" /></div>
+      }
+      <div class="span-2 actions"><app-button type="submit" [loading]="savingRad()">Kirim order radiologi</app-button></div>
+    </form>
+  }
+  <div class="tbl-wrap">
+    <table class="tbl">
+      <thead><tr><th>Aksesi</th><th>Pemeriksaan</th><th>Prioritas</th><th>Waktu</th><th>Status</th><th></th></tr></thead>
+      <tbody>
+        @for (o of radOrders(); track o.id) {
+          <tr>
+            <td class="mono">{{ o.accession_no }}</td>
+            <td>{{ o.exam_name }} <span class="muted">{{ o.modality }}</span>@if (o.is_critical) { <span class="chip chip-danger">kritis</span> }</td>
+            <td>{{ o.priority }}</td>
+            <td>{{ fmt(o.scheduled_at || o.ordered_at) }}</td>
+            <td><app-status-badge [status]="o.status" size="sm" /></td>
+            <td class="right">
+              <app-button size="sm" variant="ghost" (click)="openRad(o)">Ekspertise</app-button>
+              @if (!readonly() && (o.status === 'DIORDER' || o.status === 'TERJADWAL')) {
+                <app-button size="sm" variant="ghost" (click)="cancelRad(o)">Batal</app-button>
+              }
+            </td>
+          </tr>
+        } @empty {
+          <tr><td colspan="6" class="empty">Belum ada order radiologi</td></tr>
+        }
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<app-modal [(open)]="labOpen" title="Hasil Laboratorium" [subtitle]="labDetail()?.order_no" size="lg">
+  @if (labDetail(); as d) {
+    <p class="muted">Status: {{ d.status.replace('_', ' ') }} - dipesan {{ fmt(d.ordered_at) }} oleh {{ d.ordered_by_name || '-' }}</p>
+    @for (it of d.items; track it.id) {
+      <div class="result-block">
+        <p class="result-title">{{ it.test_name }} <app-status-badge [status]="it.status" size="sm" /></p>
+        @if (it.kind === 'PARAMETER') {
+          <table class="tbl">
+            <thead><tr><th>Parameter</th><th>Hasil</th><th>Flag</th><th>Rujukan</th><th>Sebelumnya</th></tr></thead>
+            <tbody>
+              @for (r of it.results; track r.parameter_id) {
+                <tr>
+                  <td>{{ r.parameter_name }}</td>
+                  <td [class]="flagClass[r.flag ?? ''] ?? ''">{{ resultText(r) }}</td>
+                  <td [class]="flagClass[r.flag ?? ''] ?? ''">{{ r.flag || '' }}{{ r.is_critical ? ' KRITIS' : '' }}</td>
+                  <td class="muted">{{ r.reference_text || '-' }}</td>
+                  <td class="muted">{{ r.previous_value || '-' }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        } @else if (it.kind === 'KULTUR') {
+          @if (it.culture; as c) {
+            <p>{{ c.growth_status?.replace('_', ' ') }} - {{ c.organism || 'tanpa organisme' }} {{ c.colony_count || '' }}@if (c.is_mdro) { <span class="chip chip-danger">MDRO</span> }</p>
+            @if (c.sensitivities.length) {
+              <p class="muted">Kepekaan: @for (s of c.sensitivities; track s.antibiotic) { {{ s.antibiotic }} ({{ s.interpretation }}); }</p>
+            }
+          } @else {
+            <p class="muted">Kultur dalam proses</p>
+          }
+        } @else {
+          @if (it.pathology; as p) {
+            <p class="pre"><b>Kesimpulan:</b> {{ p.conclusion || '-' }}</p>
+            <p class="muted">{{ p.status }} - {{ p.pathologist_name || '-' }}</p>
+          } @else {
+            <p class="muted">Laporan PA belum tersedia</p>
+          }
+        }
+      </div>
+    }
+  }
+  <ng-container footer><app-button variant="secondary" (click)="labOpen.set(false)">Tutup</app-button></ng-container>
+</app-modal>
+
+<app-modal [(open)]="radOpen" title="Ekspertise Radiologi" [subtitle]="radDetail()?.accession_no + ' - ' + radDetail()?.exam_name" size="lg">
+  @if (radDetail(); as d) {
+    <p class="muted">Status: {{ d.status.replace('_', ' ') }}</p>
+    @if (d.study; as s) {
+      <div class="study">
+        <p>Studi {{ s.modality }} - {{ s.series_count }} seri / {{ s.image_count }} gambar - {{ fmt(s.study_date) }}</p>
+        @if (s.pacs_viewer_url) {
+          <app-button size="sm" (click)="openViewer(s.pacs_viewer_url)">Buka viewer PACS</app-button>
+        } @else {
+          <p class="muted">Viewer PACS belum dikonfigurasi (PACS_VIEWER_URL)</p>
+        }
+      </div>
+    }
+    @if (radAttachments().length) {
+      <p class="result-title">Key image / lampiran</p>
+      <ul class="att-list">
+        @for (a of radAttachments(); track a.id) {
+          <li><button type="button" class="link" (click)="openAttachment(a)">{{ a.file_name }}</button></li>
+        }
+      </ul>
+    }
+    @if (d.report; as r) {
+      @if (r.is_critical) {
+        <div class="alert alert-danger">Temuan kritis - segera tindak lanjuti</div>
+      }
+      <p class="pre"><b>Temuan:</b> {{ r.findings || '-' }}</p>
+      <p class="pre"><b>Kesan:</b> {{ r.impression || '-' }}</p>
+      @if (r.recommendation) {
+        <p class="pre"><b>Saran:</b> {{ r.recommendation }}</p>
+      }
+      <p class="muted">{{ r.radiologist_name || '-' }} - {{ r.status }} {{ r.verified_at ? fmt(r.verified_at) : '' }}</p>
+    } @else {
+      <p class="muted">Ekspertise belum tersedia</p>
+    }
+  }
+  <ng-container footer><app-button variant="secondary" (click)="radOpen.set(false)">Tutup</app-button></ng-container>
+</app-modal>

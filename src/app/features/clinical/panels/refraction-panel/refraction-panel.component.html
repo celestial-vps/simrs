@@ -1,0 +1,54 @@
+<section class="block no-print">
+  <p class="block-title">Refraksi & Pemeriksaan Mata</p>
+  <form [formGroup]="form">
+    <table class="tbl rx-table">
+      <thead>
+        <tr><th></th><th>Sferis</th><th>Silinder</th><th>Aksis (°)</th><th>Adisi</th><th>Visus</th><th>TIO (mmHg)</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <th>OD (kanan)</th>
+          <td><app-form-input type="number" step="0.25" formControlName="od_sphere" /></td>
+          <td><app-form-input type="number" step="0.25" formControlName="od_cylinder" /></td>
+          <td><app-form-input type="number" formControlName="od_axis" /></td>
+          <td><app-form-input type="number" step="0.25" formControlName="od_add" /></td>
+          <td><app-form-input formControlName="od_visus" placeholder="6/6" /></td>
+          <td><app-form-input type="number" step="0.1" formControlName="od_iop" /></td>
+        </tr>
+        <tr>
+          <th>OS (kiri)</th>
+          <td><app-form-input type="number" step="0.25" formControlName="os_sphere" /></td>
+          <td><app-form-input type="number" step="0.25" formControlName="os_cylinder" /></td>
+          <td><app-form-input type="number" formControlName="os_axis" /></td>
+          <td><app-form-input type="number" step="0.25" formControlName="os_add" /></td>
+          <td><app-form-input formControlName="os_visus" placeholder="6/6" /></td>
+          <td><app-form-input type="number" step="0.1" formControlName="os_iop" /></td>
+        </tr>
+      </tbody>
+    </table>
+    <div class="form-grid extra">
+      <app-form-input label="Jarak pupil / PD (mm)" type="number" step="0.5" formControlName="pupillary_distance" />
+      <app-form-input label="Tes buta warna" formControlName="colour_vision" />
+      <app-form-input label="Slit lamp" type="textarea" [rows]="2" formControlName="slit_lamp_findings" />
+      <app-form-input label="Funduskopi" type="textarea" [rows]="2" formControlName="fundus_findings" />
+    </div>
+  </form>
+  <div class="actions">
+    @if (saved()) {
+      <app-button variant="secondary" (click)="print()">Cetak resep kacamata</app-button>
+    }
+    @if (!readonly()) {
+      <app-button [loading]="saving()" (click)="save()">Simpan refraksi</app-button>
+    }
+  </div>
+</section>
+
+@if (saved(); as r) {
+  <div class="print-area glasses">
+    <h2>RESEP KACAMATA</h2>
+    <p>Pasien: {{ patientName() }}</p>
+    <p>OD: {{ fmtLens(r.od_sphere, r.od_cylinder, r.od_axis) }}{{ r.od_add ? ' Add +' + r.od_add : '' }}</p>
+    <p>OS: {{ fmtLens(r.os_sphere, r.os_cylinder, r.os_axis) }}{{ r.os_add ? ' Add +' + r.os_add : '' }}</p>
+    <p>PD: {{ r.pupillary_distance ?? '-' }} mm</p>
+  </div>
+}

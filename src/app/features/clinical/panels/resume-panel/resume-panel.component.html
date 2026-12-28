@@ -1,0 +1,62 @@
+@if (resume(); as r) {
+  <section class="block no-print">
+    <div class="block-head">
+      <p class="block-title">Resume Medis</p>
+      <div class="head-right">
+        <app-status-badge [status]="r.status" />
+        @if (r.signed_at) {
+          <span class="muted">Ditandatangani {{ fmt(r.signed_at) }} - {{ r.dpjp_name || '-' }}</span>
+        }
+      </div>
+    </div>
+    <form [formGroup]="form" class="form-grid">
+      <app-form-input label="Ringkasan anamnesis" type="textarea" [rows]="3" formControlName="anamnesis_summary" />
+      <app-form-input label="Pemeriksaan fisik penting" type="textarea" [rows]="3" formControlName="physical_findings" />
+      <app-form-input label="Hasil penunjang" type="textarea" [rows]="3" formControlName="supporting_results" />
+      <app-form-input label="Terapi selama perawatan" type="textarea" [rows]="3" formControlName="therapy_given" />
+      <div class="span-2"><app-form-input label="Perjalanan penyakit" type="textarea" [rows]="3" formControlName="hospital_course" /></div>
+      <app-form-input label="Kondisi saat pulang" formControlName="discharge_condition" />
+      <app-form-input label="Obat pulang" type="textarea" [rows]="2" formControlName="discharge_medications" />
+      <app-form-input label="Rencana tindak lanjut / kontrol" type="textarea" [rows]="2" formControlName="follow_up_plan" />
+      <app-form-input label="Edukasi pasien" type="textarea" [rows]="2" formControlName="patient_education" />
+    </form>
+
+    <div class="dx">
+      <p class="muted">Diagnosis:
+        @for (d of r.diagnoses; track d.id) { <span class="chip">{{ d.code }} {{ d.name }} ({{ d.diagnosis_type.toLowerCase() }})</span> } @empty { belum ada }
+      </p>
+      <p class="muted">Tindakan:
+        @for (p of r.procedures; track p.id) { <span class="chip">{{ p.code }} {{ p.name }}</span> } @empty { belum ada }
+      </p>
+    </div>
+
+    <div class="actions">
+      <app-button variant="secondary" (click)="print()">Cetak</app-button>
+      @if (!locked()) {
+        <app-button variant="secondary" [loading]="saving()" (click)="save(false)">Simpan draf</app-button>
+        <app-button [loading]="saving()" (click)="save(true)">Finalisasi & tanda tangan DPJP</app-button>
+      }
+    </div>
+  </section>
+
+  <div class="print-area resume-print">
+    <h2>RESUME MEDIS</h2>
+    <p>{{ ctx().registration.patient_name }} - {{ ctx().registration.medical_record_no }} - {{ ctx().age }}</p>
+    <p>{{ ctx().registration.registration_no }} - DPJP {{ r.dpjp_name || ctx().registration.doctor_name || '-' }}</p>
+    <hr />
+    <p class="pre"><b>Anamnesis:</b> {{ r.anamnesis_summary || '-' }}</p>
+    <p class="pre"><b>Pemeriksaan fisik:</b> {{ r.physical_findings || '-' }}</p>
+    <p class="pre"><b>Penunjang:</b> {{ r.supporting_results || '-' }}</p>
+    <p class="pre"><b>Terapi:</b> {{ r.therapy_given || '-' }}</p>
+    <p class="pre"><b>Perjalanan penyakit:</b> {{ r.hospital_course || '-' }}</p>
+    <p><b>Diagnosis:</b> @for (d of r.diagnoses; track d.id) { {{ d.code }} {{ d.name }} ({{ d.diagnosis_type.toLowerCase() }}); }</p>
+    <p><b>Tindakan:</b> @for (p of r.procedures; track p.id) { {{ p.code }} {{ p.name }}; }</p>
+    <p class="pre"><b>Kondisi pulang:</b> {{ r.discharge_condition || '-' }}</p>
+    <p class="pre"><b>Obat pulang:</b> {{ r.discharge_medications || '-' }}</p>
+    <p class="pre"><b>Tindak lanjut:</b> {{ r.follow_up_plan || '-' }}</p>
+    <p class="pre"><b>Edukasi:</b> {{ r.patient_education || '-' }}</p>
+    @if (r.signature_hash) {
+      <p class="sig">Ditandatangani elektronik {{ fmt(r.signed_at) }} - {{ r.signature_hash }}</p>
+    }
+  </div>
+}
